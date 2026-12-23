@@ -2,10 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { reconcilePaidOrders } from "./pull-from-pdv";
 
 function makePdvSupabase(vendas: unknown[]) {
-  const not = vi.fn().mockResolvedValue({ data: vendas, error: null });
+  const gte = vi.fn().mockResolvedValue({ data: vendas, error: null });
+  const not = vi.fn(() => ({ gte }));
   const select = vi.fn(() => ({ not }));
   const from = vi.fn(() => ({ select }));
-  return { client: { from } as any, from, select, not };
+  return { client: { from } as any, from, select, not, gte };
 }
 
 function makeTotemSupabase() {
@@ -34,6 +35,10 @@ describe("reconcilePaidOrders", () => {
     expect(pdv.from).toHaveBeenCalledWith("orders");
     expect(pdv.select).toHaveBeenCalledWith("totem_order_number, order_number, erp_external_id, nota_fiscal");
     expect(pdv.not).toHaveBeenCalledWith("totem_order_number", "is", null);
+    // Só vendas dos últimos dias, nunca o histórico inteiro.
+    const [coluna, desde] = pdv.gte.mock.calls[0];
+    expect(coluna).toBe("created_at");
+    expect(Date.now() - new Date(desde).getTime()).toBeLessThan(4 * 86_400_000);
 
     expect(totem.from).toHaveBeenCalledWith("orders");
     expect(totem.update).toHaveBeenCalledWith(

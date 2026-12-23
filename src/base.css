@@ -1,0 +1,3 @@
+*, *::before, *::after { box-sizing: border-box; }
+html { font-family: "Gabarito Variable", sans-serif; font-size: clamp(16px, 1.85vmin, 44px); -webkit-text-size-adjust: 100%; }
+body { margin: 0; overscroll-behavior: none; -webkit-font-smoothing: antialiased; }

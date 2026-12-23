@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { buildTotemOrderPayload } from "./push-to-pdv";
+import { buildTotemOrderPayload, pushPendingOrders } from "./push-to-pdv";
 
 describe("buildTotemOrderPayload", () => {
   it("monta os itens em unidade (não KG) direto, sem conversão", () => {
@@ -100,5 +100,35 @@ describe("buildTotemOrderPayload", () => {
     };
 
     expect(() => buildTotemOrderPayload(order as any)).toThrow(/sem código CIGAM/);
+  });
+});
+
+describe("pushPendingOrders", () => {
+  const pedido = {
+    id: "u1", order_number: "GM-1", senha: 42, customer_name: "Maria", customer_document: null,
+    order_items: [{ product_name: "Coxinha", quantity: 1, unit_price_cents: 2015, products: { cigam_code: "1", cigam_unit: "PCT", weight: 1 } }]
+  };
+  function totem() {
+    const consulta: any = {};
+    for (const m of ["select", "or", "is", "neq", "order"]) consulta[m] = vi.fn(() => consulta);
+    consulta.limit = vi.fn().mockResolvedValue({ data: [pedido], error: null });
+    const eq = vi.fn().mockResolvedValue({ error: null });
+    consulta.update = vi.fn(() => ({ eq }));
+    return { client: { from: () => consulta } as any, consulta };
+  }
+
+  it("leva a senha junto do nome e nunca busca pedido cancelado", async () => {
+    const { client, consulta } = totem();
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    expect(await pushPendingOrders(client, { from: () => ({ insert }) } as any)).toEqual({ enviados: 1, erros: 0 });
+    expect(insert.mock.calls[0][0].customer_name).toBe("Maria (senha 042)");
+    expect(consulta.neq).toHaveBeenCalledWith("status", "cancelado");
+  });
+
+  it("falha no PDV vira ERROR para tentar de novo", async () => {
+    const { client, consulta } = totem();
+    const insert = vi.fn().mockResolvedValue({ error: { message: "fora do ar" } });
+    expect(await pushPendingOrders(client, { from: () => ({ insert }) } as any)).toEqual({ enviados: 0, erros: 1 });
+    expect(consulta.update).toHaveBeenCalledWith(expect.objectContaining({ pdv_sync_status: "ERROR", pdv_sync_error: "fora do ar" }));
   });
 });

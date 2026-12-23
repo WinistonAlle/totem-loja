@@ -16,16 +16,27 @@ import { sincronizarEstoque } from "../estoque/sync-estoque";
 import { sincronizarPrecos } from "../estoque/sync-precos";
 import { rodarVigia } from "./vigia";
 
-const INTERVAL_MS = Number(process.env.PDV_SYNC_INTERVAL_MS ?? 60000);
+// O cliente sai do totem e chega ao caixa em segundos: o pedido precisa chegar
+// antes dele. Eram 60 s até 23/12/2026.
+const INTERVAL_MS = Number(process.env.PDV_SYNC_INTERVAL_MS ?? 5000);
+const FECHAMENTO_INTERVAL_MS = 60_000;
 const ESTOQUE_INTERVAL_MS = Number(process.env.ESTOQUE_SYNC_INTERVAL_MS ?? 5 * 60_000);
 
 const totemSupabase = createClient(process.env.VITE_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const pdvSupabase = createClient(process.env.PDV_SUPABASE_URL!, process.env.PDV_SUPABASE_SERVICE_ROLE_KEY!);
 
+let cicloRodando = false;
+let ultimoFechamento = 0;
 async function ciclo() {
+  if (cicloRodando) return;
+  cicloRodando = true;
   try {
     const push = await pushPendingOrders(totemSupabase, pdvSupabase);
-    const pull = await reconcilePaidOrders(totemSupabase, pdvSupabase);
+    let pull = { fechados: 0, erros: 0 };
+    if (Date.now() - ultimoFechamento >= FECHAMENTO_INTERVAL_MS) {
+      ultimoFechamento = Date.now();
+      pull = await reconcilePaidOrders(totemSupabase, pdvSupabase);
+    }
     if (push.enviados || push.erros || pull.fechados || pull.erros) {
       console.log(
         `[pdv-sync] enviados=${push.enviados} erros_envio=${push.erros} fechados=${pull.fechados} erros_fechamento=${pull.erros}`
@@ -33,6 +44,8 @@ async function ciclo() {
     }
   } catch (err) {
     console.error("[pdv-sync] falha no ciclo:", err);
+  } finally {
+    cicloRodando = false;
   }
 }
 

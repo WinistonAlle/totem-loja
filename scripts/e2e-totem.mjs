@@ -1,0 +1,210 @@
+/**
+ * Passa pelo totem inteiro num navegador de verdade, com o banco simulado:
+ * nenhum pedido sai daqui. Precisa do build pronto (npm run build).
+ *   npm run test:e2e             roda tudo
+ *   FOTOS=/pasta npm run test:e2e  também salva um print de cada tela
+ */
+import { readFileSync } from "node:fs";
+import { chromium } from "playwright";
+import { preview } from "vite";
+import { acessivel } from "./acessivel.mjs";
+
+const produtos = JSON.parse(readFileSync("supabase/testes/catalogo.json", "utf8")).filter((p) => p.estoque_cigam > 0);
+const servidor = await preview({ preview: { port: 4199, strictPort: true, host: "127.0.0.1" }, logLevel: "error" });
+const navegador = await chromium.launch();
+const pasta = process.env.FOTOS;
+const falhas = [];
+
+async function abrir(tela, rpc, extra = {}) {
+  const ctx = await navegador.newContext({ viewport: tela, serviceWorkers: "block", hasTouch: true, ...extra.contexto });
+  const pg = await ctx.newPage();
+  const estado = { pedidos: [], eventos: [], erros: [], produtos: extra.produtos ?? produtos };
+  pg.on("pageerror", (e) => estado.erros.push(e.message));
+  await pg.route("**/rest/v1/**", async (rota) => {
+    const req = rota.request();
+    const json = (body, status = 200) => rota.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, body: JSON.stringify(body) });
+    if (req.method() === "OPTIONS") return json({});
+    const caminho = new URL(req.url()).pathname.split("/v1/")[1];
+    if (caminho === "products") return estado.produtos ? json(estado.produtos) : rota.abort();
+    if (caminho === "weight") return json([]);
+    if (caminho === "notices") return process.env.AVISOS ? rota.continue() : json([]);
+    if (caminho === "app_events") { estado.eventos.push(req.postDataJSON()); return json(null, 201); }
+    if (caminho === "rpc/criar_pedido_totem") { estado.pedidos.push(req.postDataJSON()); return rpc(json, estado, rota); }
+    return json({ message: `rota inesperada: ${caminho}` }, 500);
+  });
+  if (extra.relogio) await pg.clock.install();
+  await pg.goto("http://127.0.0.1:4199/");
+  return { pg, estado, fechar: () => ctx.close() };
+}
+const ok = (json, e) => json([{ senha: 42, total_cents: e.pedidos.at(-1).p_total_cents }]);
+const exigir = (cond, msg) => { if (!cond) throw new Error(msg); };
+const botao = (pg, name, exact = false) => pg.getByRole("button", { name, exact });
+
+async function semEstouro(pg, onde) {
+  const ruins = await pg.evaluate(() => {
+    const W = innerWidth, H = innerHeight, achados = [];
+    if (document.documentElement.scrollWidth > W) achados.push("página mais larga que a tela");
+    for (const b of document.querySelectorAll("button, h1, h2, .cartao-nome, .total strong")) {
+      const r = b.getBoundingClientRect();
+      if (!r.width || r.bottom < 0 || r.top > H) continue;
+      if (b.closest(".avisos")) continue;
+      if (r.right > W + 1 || r.left < -1) achados.push(`fora da tela: ${b.textContent.slice(0, 40)}`);
+      if (b.scrollWidth > b.clientWidth + 2 && getComputedStyle(b).display !== "inline" && !b.matches(".inicio")) achados.push(`texto vazando: ${b.textContent.slice(0, 40)}`);
+    }
+    return achados;
+  });
+  exigir(!ruins.length, `${onde}: ${ruins.join("; ")}`);
+}
+
+async function montarSacola(pg) {
+  await botao(pg, "Começar meu pedido").click();
+  await botao(pg, "Pão de queijo", true).click();
+  await botao(pg, /^Pão de Queijo Premium/).first().click();
+  await botao(pg, "55 g").click();
+  await botao(pg, /^Adicionar R\$/).click();
+  await botao(pg, "Para fritar", true).click();
+  await botao(pg, "Adicionar Coxinha", true).first().click();
+}
+
+const TELAS = {
+  "totem em pé": { width: 1080, height: 1920 },
+  "totem deitado": { width: 1920, height: 1080 },
+  "tela antiga": { width: 768, height: 1366 },
+  "notebook": { width: 1366, height: 768 },
+  "celular": { width: 390, height: 844 },
+};
+
+const testes = Object.entries(TELAS).map(([nome, tela]) => [`compra completa, ${nome}`, async () => {
+  const { pg, estado, fechar } = await abrir(tela, ok);
+  let n = 0;
+  const foto = async (t) => {
+    await pg.waitForTimeout(550);
+    if (pasta) await pg.screenshot({ path: `${pasta}/${nome.replace(/ /g, "-")}-${++n}-${t}.png` });
+    await semEstouro(pg, `${nome}/${t}`);
+    await acessivel(pg, `${nome}/${t}`);
+  };
+  await botao(pg, "Começar meu pedido").and(pg.locator(":enabled")).waitFor();
+  await foto("inicio");
+  const [t, c] = await Promise.all([".inicio-titulo", ".inicio-cesta"].map((s) => pg.locator(s).boundingBox()));
+  const sobra = Math.min(t.y + t.height, c.y + c.height) - Math.max(t.y, c.y);
+  const lado = Math.min(t.x + t.width, c.x + c.width) - Math.max(t.x, c.x);
+  exigir(sobra <= t.height * 0.08 || lado <= t.width * 0.08, `${nome}: a cesta cobre o título`);
+  await botao(pg, "Começar meu pedido").click();
+  await foto("destaques");
+  await botao(pg, "Pão de queijo", true).click();
+  await foto("categoria");
+  await botao(pg, /^Pão de Queijo Premium/).first().click();
+  await foto("produto");
+  await botao(pg, "55 g").click();
+  exigir(await pg.getByText("R$ 126,50").count(), "preço do pacote de 5 kg errado");
+  await botao(pg, /^Adicionar R\$/).click();
+  await botao(pg, "Para fritar", true).click();
+  await botao(pg, "Adicionar Coxinha", true).first().click();
+  await foto("fritar");
+  await botao(pg, "Buscar produto").click();
+  for (const t of "KIBE") await botao(pg, t, true).click();
+  await foto("busca");
+  await botao(pg, "Fechar busca").click();
+  await botao(pg, /Ver sacola/).click();
+  await foto("sacola");
+  await botao(pg, /Leve mais 1 e cada pacote sai por R\$\s76,50/).click();
+  await pg.getByText("Você economizou R$ 100,00").waitFor();
+  await botao(pg, "Continuar").click();
+  exigir(await botao(pg, "Confirmar pedido").isDisabled(), "deixou confirmar sem nome");
+  for (const t of "MARIA") await botao(pg, t, true).click();
+  await foto("nome");
+  await botao(pg, "Confirmar pedido").click();
+  await pg.getByText("042").waitFor();
+  await foto("senha");
+  const p = estado.pedidos[0];
+  exigir(estado.pedidos.length === 1 && p.p_nome === "Maria" && p.p_itens.length === 2, "pedido enviado errado");
+  exigir(p.p_total_cents === 7650 * 2 + 2015, `total errado: ${p.p_total_cents}`);
+  exigir(!estado.erros.length, estado.erros.join("; "));
+  await botao(pg, "Terminar").click();
+  await botao(pg, "Começar meu pedido").click();
+  await pg.getByText("Sua sacola está vazia").waitFor();
+  await fechar();
+}]);
+
+async function ateConfirmar(pg) {
+  await montarSacola(pg);
+  await botao(pg, /Ver sacola/).click();
+  await botao(pg, "Continuar").click();
+  await pg.keyboard.type("jo");
+  await botao(pg, "Confirmar pedido").click();
+}
+
+testes.push(
+  ["rede cai na confirmação: insiste com o mesmo pedido", async () => {
+    let n = 0;
+    const { pg, estado, fechar } = await abrir(TELAS["totem em pé"], (json, e, rota) => (++n === 1 ? rota.abort() : ok(json, e)));
+    await ateConfirmar(pg);
+    await pg.getByText("042").waitFor();
+    exigir(estado.pedidos.length === 2 && estado.pedidos[0].p_request_id === estado.pedidos[1].p_request_id, "trocou o número da tentativa");
+    await fechar();
+  }],
+  ["banco recusa: avisa, guarda a sacola e chama o vigia", async () => {
+    const { pg, estado, fechar } = await abrir(TELAS["totem em pé"], (json) => json({ code: "P0001", message: "SEM_PRECO" }, 400));
+    await ateConfirmar(pg);
+    await pg.getByText("Não conseguimos enviar o pedido").waitFor();
+    await botao(pg, "Entendi").click();
+    exigir(await botao(pg, "Confirmar pedido").isEnabled(), "não deixou tentar de novo");
+    exigir(estado.eventos.some((e) => e.event_name === "order_failure"), "não registrou order_failure");
+    await fechar();
+  }],
+  ["item acaba na hora: sai da sacola e explica", async () => {
+    const { pg, fechar } = await abrir(TELAS["totem em pé"], (json, e) => {
+      const id = e.pedidos[0].p_itens[1].product_id;
+      e.produtos = produtos.filter((p) => p.id !== id);
+      return e.pedidos.length === 1 ? json({ code: "P0001", message: "SEM_ESTOQUE", details: JSON.stringify([id]) }, 400) : ok(json, e);
+    });
+    await ateConfirmar(pg);
+    await pg.getByText("Coxinha (festa) saiu da sua sacola").waitFor();
+    await botao(pg, "Entendi").click();
+    exigir(await pg.locator(".linha").count() === 1, "a sacola não foi ajustada");
+    await botao(pg, "Continuar").click();
+    await botao(pg, "Confirmar pedido").click();
+    await pg.getByText("042").waitFor();
+    await fechar();
+  }],
+  ["preço muda na hora: mostra o novo total", async () => {
+    const { pg, fechar } = await abrir(TELAS["totem em pé"], (json, e) => {
+      e.produtos = produtos.map((p) => ({ ...p, price_cpf_varejo: p.price_cpf_varejo + 1 }));
+      return json({ code: "P0001", message: "PRECO_MUDOU" }, 400);
+    });
+    await ateConfirmar(pg);
+    await pg.getByText("Um preço acabou de mudar").waitFor();
+    await botao(pg, "Entendi").click();
+    await pg.getByText("R$ 131,50").first().waitFor();
+    await fechar();
+  }],
+  ["cliente vai embora: avisa e limpa para o próximo", async () => {
+    const { pg, fechar } = await abrir(TELAS["totem em pé"], ok, { relogio: true });
+    await montarSacola(pg);
+    await pg.clock.runFor(46_000);
+    await pg.getByText("Você ainda está aí?").waitFor();
+    for (let i = 0; i < 16; i++) await pg.clock.runFor(1000);
+    await botao(pg, "Começar meu pedido").click();
+    await pg.getByText("Sua sacola está vazia").waitFor();
+    await fechar();
+  }],
+  ["sem rede ao ligar: explica e volta sozinho", async () => {
+    const { pg, estado, fechar } = await abrir(TELAS["totem em pé"], ok, { relogio: true, produtos: null });
+    estado.produtos = null;
+    await pg.reload();
+    await pg.getByText("Estamos sem conexão").waitFor();
+    estado.produtos = produtos;
+    await pg.clock.runFor(11_000);
+    await pg.getByText("Toque para pedir").waitFor();
+    await fechar();
+  }],
+);
+
+await Promise.all(testes.map(async ([nome, rodar]) => {
+  try { await rodar(); console.log(`ok     ${nome}`); }
+  catch (e) { falhas.push(nome); console.log(`FALHOU ${nome}\n       ${String(e.message).split("\n").slice(0, 6).join("\n       ")}`); }
+}));
+await navegador.close();
+await new Promise((r) => servidor.httpServer.close(r));
+console.log(`${testes.length - falhas.length} de ${testes.length} passaram`);
+process.exit(falhas.length ? 1 : 0);

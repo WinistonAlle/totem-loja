@@ -1,50 +1,31 @@
-# Deploy Totem Loja
+# Publicar o totem
 
-## Portas usadas
+Servidor `gmserver`, pasta `~/apps/totem-loja`, atrás de https://totem.gostinhomineiro.com.
+PM2: `totem-loja-frontend` (porta 4174, nginx na 8081) e `totem-pdv-sync`.
 
-- `4174`: frontend `vite preview`
-- `3334`: webhook SAIBWEB
-- `8081`: Nginx deste projeto
-
-## PM2
-
-Este projeto possui um arquivo [`ecosystem.config.cjs`](/home/xulio/apps/totem-loja/ecosystem.config.cjs) com os dois processos:
-
-- `totem-loja-frontend`
-- `totem-loja-webhook`
-
-Comandos:
+1. Migração nova? Aplicar no Supabase do totem **antes** do código: a tela nova depende da função do banco.
+2. No servidor:
 
 ```bash
-pm2 start ecosystem.config.cjs
-pm2 save
-pm2 startup
+cd ~/apps/totem-loja
+cp -r dist dist.anterior
+git pull && npm ci && npm run build
+pm2 restart totem-loja-frontend totem-pdv-sync
 ```
 
-Depois de rodar `pm2 startup`, execute o comando que o próprio PM2 mostrar na tela para registrar a inicialização automática no boot.
+3. Conferir: abrir o endereço público, `pm2 logs totem-pdv-sync --lines 20` e a aba Saúde do `/admin`.
 
-## Nginx
+O totem ligado troca de versão sozinho, em até 10 minutos, quando estiver na tela de início.
 
-O arquivo [`nginx/totem-loja.conf`](/home/xulio/apps/totem-loja/nginx/totem-loja.conf) publica este projeto na porta `8081`, sem usar a porta `80` que já está ocupada por outro sistema.
+## Voltar atrás
 
-- `/` -> `127.0.0.1:4174`
-- `/webhook/` -> `127.0.0.1:3334`
+`rm -rf dist && mv dist.anterior dist && pm2 restart totem-loja-frontend`.
+A versão anterior a 23/12/2026 não funciona depois da migração `2026-12-23-totem-seguro.sql`.
 
-Exemplo de instalação:
+## Usuário do admin
 
-```bash
-sudo cp nginx/totem-loja.conf /etc/nginx/sites-available/totem-loja.conf
-sudo ln -s /etc/nginx/sites-available/totem-loja.conf /etc/nginx/sites-enabled/totem-loja.conf
-sudo nginx -t
-sudo systemctl reload nginx
-sudo systemctl enable nginx
+Criar no Supabase (Authentication, Add user) e dar o papel no SQL Editor:
+
+```sql
+update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}' where email = '...';
 ```
-
-## Resultado esperado
-
-Com `pm2 save`, `pm2 startup` e `nginx` habilitado:
-
-- ao reiniciar o servidor, o frontend sobe automaticamente
-- o webhook sobe automaticamente
-- o Nginx volta automaticamente
-- o sistema fica acessível pela porta `8081`

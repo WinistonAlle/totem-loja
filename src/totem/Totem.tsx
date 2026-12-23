@@ -1,0 +1,160 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { carregarCatalogo, type Catalogo } from "../dominio/catalogo";
+import type { Familia, Opcao } from "../dominio/familias";
+import { enviarPedido } from "../dominio/pedido";
+import { ajustarAoCatalogo, definirQuantidade, linhasDaSacola, somar, type Sacola } from "../dominio/sacola";
+import { mensagemDe } from "../lib/supabase";
+import { registrar } from "../lib/eventos";
+import { Cardapio } from "./Cardapio";
+import { Inatividade } from "./Inatividade";
+import { Inicio } from "./Inicio";
+import { Nome } from "./Nome";
+import { Produto } from "./Produto";
+import { Revisao } from "./Revisao";
+import { Senha } from "./Senha";
+import "./totem.css";
+
+type Tela = "inicio" | "cardapio" | "sacola" | "nome" | "senha";
+
+const RECARREGAR_CATALOGO_MS = 2 * 60_000;
+
+export default function Totem() {
+  const [tela, setTela] = useState<Tela>("inicio");
+  const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
+  const [semConexao, setSemConexao] = useState(false);
+  const [sacola, setSacola] = useState<Sacola>({});
+  const [aberta, setAberta] = useState<Familia | null>(null);
+  const [nome, setNome] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [recado, setRecado] = useState<{ titulo: string; texto: string } | null>(null);
+  const [recibo, setRecibo] = useState<{ senha: number; total: number } | null>(null);
+  const [alcance, setAlcance] = useState(false);
+  const requestId = useRef(crypto.randomUUID());
+  const enviandoRef = useRef(false);
+
+  const recarregar = useCallback(async () => {
+    try {
+      const novo = await carregarCatalogo();
+      setCatalogo(novo);
+      setSemConexao(false);
+      return novo;
+    } catch (e) {
+      setSemConexao(true);
+      void registrar("catalog_load_failure", "error", mensagemDe(e));
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    void registrar("app_boot", "info", "Totem iniciado.");
+    void recarregar();
+  }, [recarregar]);
+
+  // Atualiza só na tela de início (ou quando ainda não carregou): trocar preço
+  // no meio da escolha confunde, e o banco confere tudo na confirmação.
+  useEffect(() => {
+    if (tela !== "inicio" && catalogo) return;
+    const t = setInterval(recarregar, catalogo && !semConexao ? RECARREGAR_CATALOGO_MS : 10_000);
+    return () => clearInterval(t);
+  }, [tela, catalogo, semConexao, recarregar]);
+
+  const familias = useMemo(() => catalogo?.familias ?? [], [catalogo]);
+  const linhas = useMemo(() => linhasDaSacola(sacola, familias), [sacola, familias]);
+  const soma = useMemo(() => somar(linhas), [linhas]);
+
+  // Outro conteúdo é outro pedido; o mesmo conteúdo reenviado não duplica.
+  useEffect(() => { requestId.current = crypto.randomUUID(); }, [sacola, nome]);
+
+  const mudar = useCallback((opcao: Opcao, quantidade: number) => {
+    setSacola((s) => definirQuantidade(s, opcao, quantidade));
+  }, []);
+
+  const recomecar = useCallback(() => {
+    if (enviandoRef.current) return;
+    setTela("inicio");
+    setSacola({});
+    setNome("");
+    setAberta(null);
+    setRecado(null);
+    setRecibo(null);
+    setAlcance(false);
+    void recarregar();
+  }, [recarregar]);
+
+  async function confirmar() {
+    if (enviandoRef.current || !linhas.length) return;
+    enviandoRef.current = true;
+    setEnviando(true);
+    try {
+      const r = await enviarPedido(requestId.current, nome.trim(), linhas);
+      if (r.tipo === "ok") {
+        setRecibo({ senha: r.senha, total: r.total });
+        setTela("senha");
+        return;
+      }
+      if (r.tipo === "falha") {
+        setRecado({ titulo: "Não conseguimos enviar o pedido", texto: "Sua sacola está guardada. Toque em confirmar de novo ou chame alguém da loja." });
+        return;
+      }
+      const novo = await recarregar();
+      const fora = r.tipo === "sem-estoque" ? r.ids : [];
+      setSacola((s) => {
+        const restante = Object.fromEntries(Object.entries(s).filter(([id]) => !fora.includes(id)));
+        return ajustarAoCatalogo(restante, novo?.familias ?? familias);
+      });
+      const nomes = linhas.filter((l) => fora.includes(l.opcao.produto.id)).map((l) => l.familia.nomeCompleto);
+      setRecado(
+        r.tipo === "preco-mudou"
+          ? { titulo: "Um preço acabou de mudar", texto: "Atualizamos sua sacola. Confira o total e confirme de novo." }
+          : { titulo: "Acabou agora mesmo", texto: `${nomes.join(", ") || "Um dos itens"} saiu da sua sacola. Confira e confirme de novo.` }
+      );
+      setTela("sacola");
+    } finally {
+      enviandoRef.current = false;
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <div className={`totem ${alcance ? "alcance" : ""}`} data-tela={tela} onContextMenu={(e) => e.preventDefault()}>
+      {tela === "inicio" && (
+        <Inicio pronto={!!catalogo} semConexao={semConexao} aoComecar={() => { setSacola({}); setTela("cardapio"); }} />
+      )}
+      {tela === "cardapio" && catalogo && (
+        <Cardapio
+          catalogo={catalogo} sacola={sacola} soma={soma} alcance={alcance}
+          aoAlternarAlcance={() => setAlcance((a) => !a)}
+          aoAbrir={setAberta} aoMudar={mudar} aoVerSacola={() => setTela("sacola")} aoCancelar={recomecar}
+        />
+      )}
+      {tela === "sacola" && (
+        <Revisao
+          linhas={linhas} soma={soma} familias={familias} aoMudar={mudar} aoAbrir={setAberta}
+          aoVoltar={() => setTela("cardapio")} aoContinuar={() => setTela("nome")}
+        />
+      )}
+      {tela === "nome" && (
+        <Nome nome={nome} total={soma.total} enviando={enviando} aoMudar={setNome} aoVoltar={() => setTela("sacola")} aoConfirmar={confirmar} />
+      )}
+      {tela === "senha" && recibo && <Senha nome={nome.trim()} senha={recibo.senha} total={recibo.total} aoTerminar={recomecar} />}
+
+      {aberta && (
+        <Produto
+          key={aberta.id} familia={aberta} sacola={sacola}
+          aoFechar={() => setAberta(null)}
+          aoAdicionar={(opcao, quantidade) => { mudar(opcao, (sacola[opcao.produto.id] ?? 0) + quantidade); setAberta(null); }}
+        />
+      )}
+      {recado && (
+        <div className="veu centro" role="alertdialog" aria-modal="true" aria-labelledby="recado-titulo">
+          <div className="caixa">
+            <h2 id="recado-titulo">{recado.titulo}</h2>
+            <p>{recado.texto}</p>
+            <button className="botao" autoFocus onClick={() => setRecado(null)}>Entendi</button>
+          </div>
+        </div>
+      )}
+      {tela !== "inicio" && tela !== "senha" && !enviando && <Inatividade aoSair={recomecar} />}
+    </div>
+  );
+}

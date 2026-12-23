@@ -27,6 +27,7 @@ type ItemRow = {
 type OrderRow = {
   id: string;
   order_number: string;
+  senha?: number | null;
   customer_name: string | null;
   customer_document: string | null;
   order_items: ItemRow[];
@@ -81,7 +82,10 @@ export function buildTotemOrderPayload(order: OrderRow): PedidoTotemPayload {
   return {
     totem_order_id: order.id,
     totem_order_number: order.order_number,
-    customer_name: order.customer_name ?? "CONSUMIDOR NAO IDENTIFICADO",
+    // A senha vai junto do nome porque é o nome que o PDV mostra na fila e no aviso.
+    customer_name:
+      (order.customer_name ?? "CONSUMIDOR NAO IDENTIFICADO") +
+      (order.senha ? ` (senha ${String(order.senha).padStart(3, "0")})` : ""),
     customer_phone: null,
     price_table: "002",
     cigam_cliente_codigo: null,
@@ -97,7 +101,7 @@ export async function pushPendingOrders(
   const { data: orders, error } = await totemSupabase
     .from("orders")
     .select(
-      "id, order_number, customer_name, customer_document, order_items(product_name, quantity, unit_price_cents, products(cigam_code, cigam_unit, weight))"
+      "id, order_number, senha, customer_name, customer_document, order_items(product_name, quantity, unit_price_cents, products(cigam_code, cigam_unit, weight))"
     )
     // Novos e os que falharam há mais de um minuto. Antes um pedido que
     // falhava uma vez (rede, Supabase fora) ficava ERROR para sempre e o
@@ -105,6 +109,7 @@ export async function pushPendingOrders(
     // volta: já foi vendido.
     .or(`pdv_sync_status.is.null,and(pdv_sync_status.eq.ERROR,updated_at.lt.${new Date(Date.now() - 60_000).toISOString()})`)
     .is("paid_at", null)
+    .neq("status", "cancelado")
     .order("created_at", { ascending: true })
     .limit(50);
 

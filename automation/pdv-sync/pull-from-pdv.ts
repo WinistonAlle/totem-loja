@@ -21,7 +21,10 @@ export async function reconcilePaidOrders(
   const { data: vendas, error } = await pdvSupabase
     .from("orders")
     .select("totem_order_number, order_number, erp_external_id, nota_fiscal")
-    .not("totem_order_number", "is", null);
+    .not("totem_order_number", "is", null)
+    // Só as recentes: sem isto cada ciclo relia o histórico inteiro, e depois de
+    // 1000 vendas o Supabase cortaria a lista e as novas nunca fechariam.
+    .gte("created_at", new Date(Date.now() - 3 * 86_400_000).toISOString());
 
   if (error) throw new Error(`Falha ao consultar vendas do PDV: ${error.message}`);
 

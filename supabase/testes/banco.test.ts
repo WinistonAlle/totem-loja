@@ -1,0 +1,152 @@
+/**
+ * Roda a migração num Postgres de verdade (PGlite) por cima do esquema antigo e
+ * confere o que importa: ninguém de fora escreve, e o preço da tela é o do banco.
+ */
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { precoUnitario } from "../../src/dominio/preco";
+
+const catalogo = JSON.parse(readFileSync("supabase/testes/catalogo.json", "utf8")) as any[];
+const db = new PGlite();
+const vendaveis = catalogo.filter((p) => p.estoque_cigam > 0);
+const uuid = () => crypto.randomUUID();
+
+async function como<T>(papel: "anon" | "authenticated" | "service_role", claims: object, fn: () => Promise<T>): Promise<T> {
+  await db.exec(`set role ${papel}; select set_config('request.jwt.claims', '${JSON.stringify(claims)}', false);`);
+  try { return await fn(); } finally { await db.exec("reset role"); }
+}
+const anon = <T,>(fn: () => Promise<T>) => como("anon", {}, fn);
+const pedir = (itens: Array<[string, number]>, total: number, id = uuid(), nome = "Maria") =>
+  anon(async () => (await db.query<{ senha: number; total_cents: number }>(
+    "select * from public.criar_pedido_totem($1,$2,$3,$4::jsonb)",
+    [id, nome, total, JSON.stringify(itens.map(([product_id, quantity]) => ({ product_id, quantity })))]
+  )).rows[0]);
+const total = (itens: Array<[any, number]>) => itens.reduce((s, [p, q]) => s + precoUnitario(p, q) * q, 0);
+const limpar = () => db.exec("delete from public.orders");
+
+beforeAll(async () => {
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth; create schema storage;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
+    create table storage.buckets (id text primary key, name text, public boolean);
+    create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text);
+    alter table storage.objects enable row level security;
+    grant usage on schema public, auth, storage to anon, authenticated, service_role;
+    grant all on storage.objects to anon, authenticated;
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  `);
+  await db.exec(readFileSync("supabase/base.sql", "utf8").replace(/create extension[^;]*;/i, ""));
+  await db.exec(readFileSync("supabase/migrations/2026-09-03-pdv-sync-columns.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/2026-09-28-estoque-cigam.sql", "utf8"));
+  for (const p of catalogo) {
+    await db.query(
+      `insert into public.products (id, old_id, name, category_id, is_package, weight, price_cpf_varejo, price_cpf_atacado, estoque_cigam, in_stock)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [p.id, p.old_id, p.name, p.category_id, p.is_package, p.weight, p.price_cpf_varejo, p.price_cpf_atacado, p.estoque_cigam, p.in_stock]
+    );
+  }
+  const migracao = readFileSync("supabase/migrations/2026-12-23-totem-seguro.sql", "utf8");
+  await db.exec(migracao);
+  await db.exec(migracao.replace(/^/, "")).catch((e) => { throw new Error(`a migração precisa poder rodar duas vezes: ${e.message}`); });
+}, 60_000);
+
+describe("permissões", () => {
+  it("o público lê o catálogo", async () => {
+    const r = await anon(() => db.query("select id from public.products"));
+    expect(r.rows).toHaveLength(catalogo.length);
+  });
+
+  it.each([
+    ["criar produto", "insert into public.products (name) values ('x')"],
+    ["mudar preço", "update public.products set price_cpf_varejo = 0.01"],
+    ["apagar produto", "delete from public.products"],
+    ["ler pedidos", "select * from public.orders"],
+    ["criar pedido direto", "insert into public.orders (customer_name) values ('x')"],
+    ["ler funcionários", "select * from public.employees"],
+    ["ler clientes", "select * from public.customers"],
+    ["criar aviso", "insert into public.notices (title, body) values ('x','x')"],
+    ["ler eventos", "select * from public.app_events"],
+    ["pedido pela função antiga", "select * from public.create_order_v1()"],
+    ["consultar CPF", "select * from public.get_employee_by_cpf('1')"],
+    ["enviar foto", "insert into storage.objects (bucket_id, name) values ('product-images','x')"],
+  ])("o público não consegue %s", async (_n, sql) => {
+    await expect(anon(() => db.query(sql))).rejects.toThrow(/permission denied|row-level security/);
+  });
+
+  it("logado sem ser admin não altera nada", async () => {
+    const r = await como("authenticated", { user_metadata: { role: "admin" } }, () =>
+      db.query("update public.products set name = 'x' returning id"));
+    expect(r.rows).toHaveLength(0);
+  });
+
+  it("admin altera produto e vê pedido", async () => {
+    await como("authenticated", { app_metadata: { role: "admin" } }, async () => {
+      const r = await db.query("update public.products set featured = false where id = $1 returning id", [catalogo[0].id]);
+      expect(r.rows).toHaveLength(1);
+      await db.query("select * from public.orders");
+    });
+  });
+
+  it("o totem registra evento, mas não gigante", async () => {
+    const ev = (m: string) => anon(() => db.query("insert into public.app_events (event_name, message, source) values ('x', $1, 'totem')", [m]));
+    await ev("ok");
+    await expect(ev("a".repeat(501))).rejects.toThrow();
+  });
+});
+
+describe("criar_pedido_totem", () => {
+  it("cobra o mesmo que a tela em todo o catálogo, varejo e atacado", async () => {
+    for (const q of [1, 2, 3, 9, 10, 25]) {
+      for (let i = 0; i < vendaveis.length; i += 90) {
+        const itens = vendaveis.slice(i, i + 90).map((p) => [p, q] as [any, number]);
+        const r = await pedir(itens.map(([p, n]) => [p.id, n]), total(itens));
+        expect(r.total_cents).toBe(total(itens));
+      }
+      const linhas = await db.query<any>("select product_id, unit_price_cents from public.order_items");
+      for (const l of linhas.rows) expect(l.unit_price_cents).toBe(precoUnitario(vendaveis.find((p) => p.id === l.product_id), q));
+      await limpar();
+    }
+  });
+
+  it("senha cresce, e reenviar o mesmo pedido não duplica", async () => {
+    await limpar();
+    const p = vendaveis[0];
+    const id = uuid();
+    const a = await pedir([[p.id, 1]], total([[p, 1]]), id);
+    const repetido = await pedir([[p.id, 1]], total([[p, 1]]), id);
+    const b = await pedir([[p.id, 1]], total([[p, 1]]));
+    expect([a.senha, repetido.senha, b.senha]).toEqual([1, 1, 2]);
+    expect((await db.query("select id from public.orders")).rows).toHaveLength(2);
+  });
+
+  it("depois da 999 volta para a 1", async () => {
+    await db.exec("update public.orders set senha = 999 where senha = 2");
+    const p = vendaveis[0];
+    expect((await pedir([[p.id, 1]], total([[p, 1]]))).senha).toBe(1);
+  });
+
+  it("recusa o que não deve passar", async () => {
+    await limpar();
+    const p = vendaveis[0];
+    const esgotado = catalogo.find((x) => x.estoque_cigam <= 0);
+    await expect(pedir([[p.id, 1]], 1)).rejects.toThrow("PRECO_MUDOU");
+    await expect(pedir([[esgotado.id, 1]], 1)).rejects.toThrow("SEM_ESTOQUE");
+    await expect(pedir([[uuid(), 1]], 1)).rejects.toThrow("SEM_ESTOQUE");
+    await expect(pedir([[p.id, 0]], 0)).rejects.toThrow("PEDIDO_INVALIDO");
+    await expect(pedir([[p.id, 1], [p.id, 1]], 1)).rejects.toThrow("PEDIDO_INVALIDO");
+    await expect(pedir([], 0)).rejects.toThrow("PEDIDO_INVALIDO");
+    await expect(pedir([[p.id, 1]], total([[p, 1]]), uuid(), "   ")).rejects.toThrow("NOME_VAZIO");
+    expect((await db.query("select id from public.orders")).rows).toHaveLength(0);
+  });
+
+  it("segura enxurrada de pedidos", async () => {
+    await limpar();
+    const p = vendaveis[0];
+    for (let i = 0; i < 30; i++) await pedir([[p.id, 1]], total([[p, 1]]));
+    await expect(pedir([[p.id, 1]], total([[p, 1]]))).rejects.toThrow("MUITOS_PEDIDOS");
+  });
+});
