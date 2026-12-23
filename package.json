@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:e2e": "node scripts/e2e-totem.mjs && node scripts/e2e-admin.mjs",
     "fotos": "node scripts/gerar-fotos.mjs",
+    "combinacoes": "node scripts/gerar-combinacoes.mjs",
     "cigam:check": "tsx automation/cigam/check.ts"
   },
   "dependencies": {

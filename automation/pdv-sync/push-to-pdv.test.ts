@@ -35,6 +35,12 @@ describe("buildTotemOrderPayload", () => {
     ]);
   });
 
+  it("pote de brinde vai como bonificação, com o preço cheio", () => {
+    const pote = (brinde: boolean) => ({ product_name: "Pote", quantity: 1, unit_price_cents: 1300, brinde, products: { cigam_code: "002001000002", cigam_unit: "UN", weight: 0.2 } });
+    const { items_json } = buildTotemOrderPayload({ id: "1", order_number: "GM-1", order_items: [pote(false), pote(true)] } as any);
+    expect(items_json.map((i) => [i.unitPrice, i.bonificacao])).toEqual([[13, undefined], [13, true]]);
+  });
+
   it("pedido de atacado vai com a tabela de atacado", () => {
     expect(buildTotemOrderPayload({ id: "1", order_number: "GM-1", atacado: true, order_items: [] } as any).price_table).toBe("003");
   });

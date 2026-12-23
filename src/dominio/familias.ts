@@ -4,6 +4,7 @@
  * vira família + opção, só para exibir: o pedido, o PDV e o CIGAM continuam
  * recebendo o produto original.
  */
+import dados from "./combinacoes.json";
 import { precoUnitario, type Precificavel } from "./preco";
 
 export type Produto = Precificavel & {
@@ -114,6 +115,8 @@ function chave(base: string): string {
 const numero = (s: string) => Number(s.replace(",", ".").match(/[\d.]+/)?.[0] ?? 0);
 const gramasDoPacote = (s: string) => (/kg/.test(s) ? numero(s) * 1000 : numero(s));
 
+const vendida = (f: { id: string }) => Number((dados.familias as unknown as Record<string, [number, string]>)[f.id]?.[0] ?? 0);
+
 export function agruparFamilias(produtos: Produto[]): Familia[] {
   const grupos = new Map<string, Familia & { ordem: number; giro: number }>();
 
@@ -139,6 +142,12 @@ export function agruparFamilias(produtos: Produto[]): Familia[] {
       secao = "Pacotão de 3 kg";
       nome = arrumarNome(base.replace(/gostinho gostoso/i, ""));
       nomeCompleto = `${nome} (3 kg)`;
+    } else if (categoria === 2) {
+      // Grande vem em pacote de 10, pequeno em pacote de 50.
+      const grande = parseInt(pacote) <= 10;
+      secao = grande ? "Assados grandes" : "Assados pequenos";
+      nome = base.replace(/ \(grande\)$/, "");
+      nomeCompleto = grande && !/pastel|burg/i.test(nome) ? `${nome} (grande)` : nome;
     } else if (categoria === 3) {
       secao = /^(mini )?pastel/i.test(base) ? "Pastéis" : "Mais salgados";
       const regra = SECOES_SALGADOS.find((r) => r.comeca.test(base));
@@ -168,7 +177,7 @@ export function agruparFamilias(produtos: Produto[]): Familia[] {
     familia.giro += produto.estoque_cigam;
   }
 
-  const ordemSecao = ["", "Salgados de festa", "Pastéis", "Salgados grandes", "Mais salgados", "Pacotão de 3 kg"];
+  const ordemSecao = ["", "Salgados de festa", "Pastéis", "Salgados grandes", "Mais salgados", "Pacotão de 3 kg", "Assados grandes", "Assados pequenos"];
   return [...grupos.values()]
     .map((f) => {
       f.opcoes.sort(
@@ -177,10 +186,9 @@ export function agruparFamilias(produtos: Produto[]): Familia[] {
       );
       return f;
     })
-    // Sem ordem definida no admin, vem primeiro o que a fábrica mais mantém em
-    // estoque, que é o que mais sai.
+    // Sem ordem definida no admin, vem primeiro o que mais vende no caixa.
     .sort((a, b) =>
-      ordemSecao.indexOf(a.secao) - ordemSecao.indexOf(b.secao) || a.ordem - b.ordem || b.giro - a.giro
+      ordemSecao.indexOf(a.secao) - ordemSecao.indexOf(b.secao) || a.ordem - b.ordem || vendida(b) - vendida(a) || b.giro - a.giro
     );
 }
 

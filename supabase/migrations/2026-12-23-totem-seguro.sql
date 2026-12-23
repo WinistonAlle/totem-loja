@@ -25,6 +25,37 @@ alter table public.orders add column if not exists atacado boolean not null defa
 comment on column public.orders.atacado is
   'Pedido chegou aos 10 kg: vai para o PDV com a tabela de atacado.';
 
+alter table public.order_items add column if not exists brinde boolean not null default false;
+comment on column public.order_items.brinde is
+  'Compre 1, leve outro: tem preço (vai na bonificação do CIGAM), mas o cliente não paga.';
+
+-- Escolhas da loja: tema da tela e promoção dos potes. Uma linha só.
+create table if not exists public.totem_config (
+  id smallint primary key default 1 check (id = 1),
+  tema text not null default 'auto' check (tema ~ '^[a-z]{1,20}$'),
+  leve_outro boolean not null default true
+);
+insert into public.totem_config (id) values (1) on conflict do nothing;
+
+-- O total do pedido é o que o cliente paga: brinde fica de fora.
+create or replace function public.refresh_order_totals(p_order_id uuid)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  update public.orders o
+     set total_items = t.itens, total_cents = t.centavos, total_value = t.centavos::numeric / 100,
+         updated_at = timezone('utc', now())
+    from (
+      select coalesce(sum(i.quantity), 0)::integer as itens,
+             coalesce(sum(round(i.quantity * i.unit_price_cents)) filter (where not i.brinde), 0)::integer as centavos
+        from public.order_items i where i.order_id = p_order_id
+    ) t
+   where o.id = p_order_id;
+end;
+$$;
+
 comment on column public.orders.senha is
   'Senha do dia (1 a 999) que o cliente vê no totem e o caixa chama.';
 comment on column public.orders.request_id is
@@ -56,7 +87,8 @@ end $$;
 
 revoke all on all tables in schema public from anon, authenticated;
 
-grant select on public.products, public.categories, public.weight, public.notices to anon, authenticated;
+grant select on public.products, public.categories, public.weight, public.notices, public.totem_config to anon, authenticated;
+grant update on public.totem_config to authenticated;
 grant insert on public.app_events to anon, authenticated;
 grant insert, update, delete on public.products, public.categories, public.weight, public.notices to authenticated;
 grant select, update on public.orders to authenticated;
@@ -67,6 +99,10 @@ create policy "categorias: todos leem" on public.categories for select to anon, 
 create policy "pesos: todos leem" on public.weight for select to anon, authenticated using (true);
 create policy "avisos: publicados" on public.notices for select to anon, authenticated
   using (is_published or (select public.eh_admin()));
+
+create policy "config: todos leem" on public.totem_config for select to anon, authenticated using (true);
+create policy "config: admin altera" on public.totem_config for update to authenticated
+  using ((select public.eh_admin())) with check ((select public.eh_admin()));
 
 create policy "catalogo: admin" on public.products for all to authenticated
   using ((select public.eh_admin())) with check ((select public.eh_admin()));
@@ -133,7 +169,6 @@ declare
   v_senha integer;
   v_total integer;
   v_qtd integer;
-  v_inseridos integer;
   v_faltando jsonb;
   v_atacado boolean;
   v_hoje timestamptz := date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo';
@@ -197,18 +232,30 @@ begin
     v_atacado, p_request_id, v_senha, 'TOTEM-CONSUMIDOR', v_nome, 'attendant', 'aguardando_atendimento', 'PENDING', clock_timestamp()
   ) returning id into v_id;
 
-  insert into public.order_items (order_id, product_id, product_old_id, product_name, quantity, unit_price_cents)
-  select v_id, p.id, p.old_id::text, p.name, i.quantity,
-         round((case when v_atacado and p.price_cpf_atacado > 0 then least(p.price_cpf_atacado, p.price_cpf_varejo) else p.price_cpf_varejo end)
-               * case when p.is_package or c.peso <= 1 then 1 else c.peso end * 100)::integer
-    from jsonb_to_recordset(p_itens) as i(product_id uuid, quantity integer)
-    join public.products p on p.id = i.product_id
-    left join public.weight w on w.product_id = p.id
-    cross join lateral (
-      select coalesce(w.weight, p.weight, 0) as peso
-    ) c;
-  get diagnostics v_inseridos = row_count;
-  if v_inseridos <> v_qtd then raise exception 'PEDIDO_INVALIDO'; end if;
+  -- Compre 1, leve outro: a cada dois potes, misturando sabores, o mais caro do
+  -- par sai de graça. Igual a src/dominio/promocao.ts.
+  with itens as (
+    select p.id, p.old_id, p.name, i.quantity,
+           round((case when v_atacado and p.price_cpf_atacado > 0 then least(p.price_cpf_atacado, p.price_cpf_varejo) else p.price_cpf_varejo end)
+                 * case when p.is_package or c.peso <= 1 then 1 else c.peso end * 100)::integer as preco
+      from jsonb_to_recordset(p_itens) as i(product_id uuid, quantity integer)
+      join public.products p on p.id = i.product_id
+      left join public.weight w on w.product_id = p.id
+      cross join lateral (select coalesce(w.weight, p.weight, 0) as peso) c
+  ), potes as (
+    select t.id, row_number() over (order by t.preco desc, t.id) as n, count(*) over () as todos
+      from itens t cross join generate_series(1, t.quantity)
+     where t.name ~* '\mOMG Pote\M' and (select c.leve_outro from public.totem_config c)
+  ), gratis as (
+    select id, count(*)::integer as quantos from potes where n <= todos / 2 group by id
+  )
+  insert into public.order_items (order_id, product_id, product_old_id, product_name, quantity, unit_price_cents, brinde)
+  select v_id, t.id, t.old_id::text, t.name, l.quantidade, t.preco, l.brinde
+    from itens t
+    left join gratis g on g.id = t.id
+    cross join lateral (values (false, t.quantity - coalesce(g.quantos, 0)), (true, coalesce(g.quantos, 0))) as l(brinde, quantidade)
+   where l.quantidade > 0;
+  if (select count(distinct oi.product_id) from public.order_items oi where oi.order_id = v_id) <> v_qtd then raise exception 'PEDIDO_INVALIDO'; end if;
 
   if exists (select 1 from public.order_items oi where oi.order_id = v_id and oi.unit_price_cents <= 0) then
     raise exception 'SEM_PRECO';

@@ -3,7 +3,8 @@ import { carregarCatalogo, type Catalogo } from "../dominio/catalogo";
 import type { Familia, Opcao } from "../dominio/familias";
 import { fotoLeve } from "../dominio/foto";
 import { enviarPedido } from "../dominio/pedido";
-import { ajustarAoCatalogo, definirQuantidade, linhasDaSacola, somar, type Sacola } from "../dominio/sacola";
+import { ehPote } from "../dominio/promocao";
+import { ajustarAoCatalogo, definirQuantidade, faltaPote, linhasDaSacola, somar, type Sacola } from "../dominio/sacola";
 import { mensagemDe } from "../lib/supabase";
 import { registrar } from "../lib/eventos";
 import { ligarArrasto } from "./arrastar";
@@ -12,6 +13,7 @@ import { Cardapio } from "./Cardapio";
 import { Festa } from "./Festa";
 import { Inatividade } from "./Inatividade";
 import { Inicio } from "./Inicio";
+import { LeveOutro } from "./LeveOutro";
 import { Nome } from "./Nome";
 import { Produto } from "./Produto";
 import { Revisao } from "./Revisao";
@@ -78,7 +80,10 @@ export default function Totem() {
   }, [catalogo]);
 
   const familias = useMemo(() => catalogo?.familias ?? [], [catalogo]);
-  const linhas = useMemo(() => linhasDaSacola(sacola, familias), [sacola, familias]);
+  const leveOutro = catalogo?.config.leveOutro ?? true;
+  const potes = useMemo(() => (leveOutro ? familias.filter((f) => f.opcoes.every((o) => ehPote(o.produto))) : []), [familias, leveOutro]);
+  const falta = potes.length > 0 && faltaPote(linhasDaSacola(sacola, familias));
+  const linhas = useMemo(() => linhasDaSacola(sacola, familias, leveOutro), [sacola, familias, leveOutro]);
   const soma = useMemo(() => somar(linhas), [linhas]);
 
   useEffect(() => { if (soma.atacado) setFesta((f) => (f === "antes" ? "agora" : f)); }, [soma.atacado]);
@@ -145,14 +150,14 @@ export default function Totem() {
       {tela === "escolha" && <Escolha aoVoltar={recomecar} aoEscolher={(m) => { setModo(m); setTela("cardapio"); }} />}
       {tela === "cardapio" && catalogo && (
         <Cardapio
-          catalogo={catalogo} sacola={sacola} soma={soma} modo={modo}
+          catalogo={catalogo} potes={potes} sacola={sacola} soma={soma} modo={modo}
           aoTrocarModo={() => setModo((m) => (m === "atacado" ? "varejo" : "atacado"))}
           aoAbrir={setAberta} aoMudar={mudar} aoVerSacola={() => setTela("sacola")} aoCancelar={recomecar}
         />
       )}
       {tela === "sacola" && (
         <Revisao
-          linhas={linhas} soma={soma} modo={modo} familias={familias} aoMudar={mudar} aoAbrir={setAberta}
+          linhas={linhas} soma={soma} modo={modo} familias={familias} potes={potes} falta={falta} aoMudar={mudar} aoAbrir={setAberta}
           aoVoltar={() => setTela("cardapio")} aoContinuar={() => setTela("nome")}
         />
       )}
@@ -161,7 +166,13 @@ export default function Totem() {
       )}
       {tela === "senha" && recibo && <Senha nome={nome.trim()} senha={recibo.senha} total={recibo.total} aoTerminar={recomecar} />}
 
-      {aberta && (
+      {aberta && potes.includes(aberta) && (
+        <LeveOutro
+          potes={potes} inicial={aberta} familias={familias} sacola={sacola} falta={falta}
+          aoFechar={() => setAberta(null)} aoLevar={(s) => { setSacola(s); setAberta(null); }}
+        />
+      )}
+      {aberta && !potes.includes(aberta) && (
         <Produto
           key={aberta.id} familia={aberta} sacola={sacola} soma={soma}
           aoFechar={() => setAberta(null)}

@@ -9,7 +9,7 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 import { acessivel } from "./acessivel.mjs";
 
-const produtos = JSON.parse(readFileSync("supabase/testes/catalogo.json", "utf8")).filter((p) => p.estoque_cigam > 0);
+const produtos = JSON.parse(readFileSync("supabase/testes/catalogo.json", "utf8")).filter((p) => p.estoque_cigam > 0 && !/OMG Bisnaga/.test(p.name)); // a loja só vende o pote
 const servidor = await preview({ preview: { port: 4199, strictPort: true, host: "127.0.0.1" }, logLevel: "error" });
 const navegador = await chromium.launch();
 const pasta = process.env.FOTOS;
@@ -27,6 +27,7 @@ async function abrir(tela, rpc, extra = {}) {
     const caminho = new URL(req.url()).pathname.split("/v1/")[1];
     if (caminho === "products") return estado.produtos ? json(estado.produtos) : rota.abort();
     if (caminho === "weight") return json([]);
+    if (caminho === "totem_config") return json([{ tema: "padrao", leve_outro: true, ...extra.config }]);
     if (caminho === "notices") return process.env.AVISOS ? rota.continue() : json([]);
     if (caminho === "app_events") { estado.eventos.push(req.postDataJSON()); return json(null, 201); }
     if (caminho === "rpc/criar_pedido_totem") { estado.pedidos.push(req.postDataJSON()); return rpc(json, estado, rota); }
@@ -178,6 +179,67 @@ testes.push(
     await botao(pg, "Continuar").click();
     await pg.getByText("nome").first().waitFor();
     exigir(await botao(pg, "Confirmar pedido").count(), "varejo travou no aviso de atacado");
+    await fechar();
+  }],
+  ["compre 1, leve outro: escolhe os dois sabores, cobra um, e avisa se faltar o par", async () => {
+    const { pg, estado, fechar } = await abrir(TELAS["totem em pé"], ok);
+    const foto = async (t) => { await pg.waitForTimeout(600); if (pasta) await pg.screenshot({ path: `${pasta}/leve-${t}.png` }); await semEstouro(pg, t); await acessivel(pg, t); };
+    await comecar(pg);
+    await botao(pg, "Alho em creme", true).click();
+    await foto("1-categoria");
+    await pg.locator(".cartao-mais").first().click();
+    await pg.getByRole("heading", { name: "Compre 1, leve outro" }).waitFor();
+    await pg.locator("fieldset").nth(1).locator(".sabores button").last().click();
+    await foto("2-folha");
+    await botao(pg, /^Levar 2 potes/).click();
+    await botao(pg, /Ver sacola/).click();
+    await pg.getByText("1 por nossa conta").waitFor();
+    exigir((await pg.locator(".total strong").innerText()).includes("12,00"), "não cobrou um pote só");
+    exigir(!(await pg.locator(".chamada").count()), "pediu pote com o par completo");
+    await botao(pg, /^Tirar/).last().click();
+    await pg.getByText("Falta escolher seu outro pote").waitFor();
+    await foto("3-falta");
+    await botao(pg, "Escolher o sabor").click();
+    await foto("4-de-graca");
+    await botao(pg, /^Levar de graça/).click();
+    await pg.getByText("por nossa conta").first().waitFor();
+    await botao(pg, "Continuar").click();
+    await pg.keyboard.type("jo");
+    await botao(pg, "Confirmar pedido").click();
+    await pg.getByText("042").waitFor();
+    exigir(estado.pedidos[0].p_total_cents === 1200, `total errado: ${estado.pedidos[0].p_total_cents}`);
+    exigir(estado.pedidos[0].p_itens.reduce((s, i) => s + i.quantity, 0) === 2, "não mandou os dois potes");
+    await fechar();
+  }],
+  ["promoção desligada: pote vira produto comum", async () => {
+    const { pg, fechar } = await abrir(TELAS["totem em pé"], ok, { config: { leve_outro: false } });
+    await comecar(pg);
+    await botao(pg, "Alho em creme", true).click();
+    exigir(!(await pg.locator(".fita").count()), "anunciou a promoção desligada");
+    await pg.locator(".cartao-mais").first().click();
+    await pg.locator(".cartao-mais").first().click();
+    await botao(pg, /Ver sacola/).click();
+    exigir((await pg.locator(".total strong").innerText()).includes("24,00"), "não cobrou os dois");
+    await fechar();
+  }],
+  ["sugestões: um toque adiciona, e perto dos 10 kg oferece completar", async () => {
+    const { pg, fechar } = await abrir(TELAS["totem em pé"], ok);
+    const foto = async (t) => { await pg.waitForTimeout(600); if (pasta) await pg.screenshot({ path: `${pasta}/sug-${t}.png` }); await semEstouro(pg, t); await acessivel(pg, t); };
+    await comecar(pg);
+    await botao(pg, "Para fritar", true).click();
+    await botao(pg, "Adicionar Coxinha com Requeijão", true).click();
+    await botao(pg, /Ver sacola/).click();
+    await pg.getByText("6 em cada 10 levam com Coxinha com Requeijão").waitFor();
+    await foto("1-sacola");
+    await botao(pg, "Adicionar Croquete de Queijo (festa)").click();
+    exigir(await pg.locator(".linha").count() === 2, "a sugestão não entrou na sacola");
+    for (let i = 0; i < 15; i++) await botao(pg, "Aumentar").first().click();
+    await pg.locator(".chamada").waitFor();
+    await foto("2-completar");
+    const antes = await pg.locator(".chamada strong").innerText();
+    await pg.locator(".chamada .botao").click();
+    await pg.getByText("Preço de atacado liberado").waitFor();
+    exigir(/Leve mais e pague menos|Por mais R\$/.test(antes), antes);
     await fechar();
   }],
   ["rola com a roda e arrastando com o mouse, sem abrir produto; banner passa", async () => {

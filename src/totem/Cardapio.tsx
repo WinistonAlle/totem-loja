@@ -11,12 +11,12 @@ import { Foto } from "./pecas";
 import { Teclado } from "./Teclado";
 
 type Props = {
-  catalogo: Catalogo; sacola: Sacola; soma: Soma; modo: Modo; aoTrocarModo: () => void;
+  catalogo: Catalogo; potes: Familia[]; sacola: Sacola; soma: Soma; modo: Modo; aoTrocarModo: () => void;
   aoAbrir: (f: Familia) => void; aoMudar: (o: Opcao, q: number) => void;
   aoVerSacola: () => void; aoCancelar: () => void;
 };
 
-export function Cardapio({ catalogo, sacola, soma, modo, aoTrocarModo, aoAbrir, aoMudar, aoVerSacola, aoCancelar }: Props) {
+export function Cardapio({ catalogo, potes, sacola, soma, modo, aoTrocarModo, aoAbrir, aoMudar, aoVerSacola, aoCancelar }: Props) {
   const [categoria, setCategoria] = useState(0);
   const [busca, setBusca] = useState<string | null>(null);
   const [promocao, setPromocao] = useState<{ nome: string; familias: Familia[] } | null>(null);
@@ -62,7 +62,7 @@ export function Cardapio({ catalogo, sacola, soma, modo, aoTrocarModo, aoAbrir, 
         <button className="cartao-abrir" onClick={() => aoAbrir(f)}>
           <span className="cartao-foto">
             <Foto url={f.foto} />
-            {f.lancamento && <span className="fita">Novidade</span>}
+            {potes.includes(f) ? <span className="fita">Leve outro grátis</span> : f.lancamento && <span className="fita">Novidade</span>}
           </span>
           <span className="cartao-nome">{nome}</span>
           <span className="cartao-info">{unica ? rotuloOpcao({ ...unica, tamanho: unica.tamanho === "Pote" ? "Pote" : "" }) : `${f.opcoes.length} opções de pacote`}</span>
@@ -74,7 +74,7 @@ export function Cardapio({ catalogo, sacola, soma, modo, aoTrocarModo, aoAbrir, 
         <button
           className={`cartao-mais ${naSacola ? "tem" : ""}`} key={naSacola}
           aria-label={naSacola ? `${nome}: ${naSacola} na sacola. Adicionar mais` : `Adicionar ${nome}`}
-          onClick={() => (unica ? aoMudar(unica, naSacola + 1) : aoAbrir(f))}
+          onClick={() => (unica && !potes.includes(f) ? aoMudar(unica, naSacola + 1) : aoAbrir(f))}
         >
           {naSacola || <Plus strokeWidth={3} />}
         </button>

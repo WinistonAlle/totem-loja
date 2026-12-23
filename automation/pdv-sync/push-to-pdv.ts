@@ -17,6 +17,7 @@ type ItemRow = {
   product_name: string;
   quantity: number;
   unit_price_cents: number;
+  brinde?: boolean | null;
   products: {
     cigam_code: string | null;
     cigam_unit: string | null;
@@ -49,6 +50,8 @@ export type PedidoTotemPayload = {
     quantity: number;
     unitPrice: number;
     packageWeightKg?: number;
+    /** O PDV não cobra e emite a bonificação no CIGAM. Leva o preço cheio. */
+    bonificacao?: true;
   }>;
 };
 
@@ -78,7 +81,8 @@ export function buildTotemOrderPayload(order: OrderRow): PedidoTotemPayload {
       unit: unidade,
       quantity: item.quantity,
       unitPrice: comPeso ? Math.round((precoDoPacote / peso) * 10000) / 10000 : precoDoPacote,
-      ...(comPeso ? { packageWeightKg: peso } : {})
+      ...(comPeso ? { packageWeightKg: peso } : {}),
+      ...(item.brinde ? { bonificacao: true as const } : {})
     };
   });
 
@@ -104,7 +108,7 @@ export async function pushPendingOrders(
   const { data: orders, error } = await totemSupabase
     .from("orders")
     .select(
-      "id, order_number, senha, atacado, customer_name, customer_document, order_items(product_name, quantity, unit_price_cents, products(cigam_code, cigam_unit, weight))"
+      "id, order_number, senha, atacado, customer_name, customer_document, order_items(product_name, quantity, unit_price_cents, brinde, products(cigam_code, cigam_unit, weight))"
     )
     // Novos e os que falharam há mais de um minuto. Antes um pedido que
     // falhava uma vez (rede, Supabase fora) ficava ERROR para sempre e o

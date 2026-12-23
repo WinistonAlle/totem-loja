@@ -1,8 +1,12 @@
 import { mensagemDe, supabase } from "../lib/supabase";
 import { agruparFamilias, maximoVendavel, type Familia, type Produto } from "./familias";
+import { maisVendidas } from "./sugestoes";
 
 export type Aviso = { id: string; title: string; body: string | null; image_url: string };
-export type Catalogo = { familias: Familia[]; avisos: Aviso[]; carregadoEm: number };
+/** Escolhas da loja no admin. `tema` "auto" segue o calendário. */
+export type Config = { tema: string; leveOutro: boolean };
+export const CONFIG_PADRAO: Config = { tema: "auto", leveOutro: true };
+export type Catalogo = { familias: Familia[]; avisos: Aviso[]; config: Config; carregadoEm: number };
 
 /** Ordem e nome das categorias na tela. A 7 se chama "Kits e Combos" no banco, mas só tem alho em creme. */
 export const CATEGORIAS: Array<{ id: number; nome: string }> = [
@@ -22,12 +26,14 @@ const COLUNAS =
 
 export async function carregarCatalogo(): Promise<Catalogo> {
   const limite = AbortSignal.timeout(12_000);
-  const [produtos, pesos, avisos] = await Promise.all([
+  const [produtos, pesos, avisos, config] = await Promise.all([
     supabase.from("products").select(COLUNAS).eq("active", true).eq("in_stock", true).gt("estoque_cigam", 0).abortSignal(limite),
     supabase.from("weight").select("product_id, weight").abortSignal(limite),
     supabase.from("notices").select("id, title, body, image_url").eq("is_published", true).order("created_at", { ascending: false }).abortSignal(limite),
+    supabase.from("totem_config").select("tema, leve_outro").limit(1).abortSignal(limite),
   ]);
-  // Sem os pesos o preço sairia errado; sem os avisos só falta a vitrine.
+  // Sem os pesos o preço sairia errado; sem os avisos só falta a vitrine, e sem
+  // as escolhas da loja vale o padrão (o banco confere o total de qualquer jeito).
   if (produtos.error) throw new Error(mensagemDe(produtos.error));
   if (pesos.error) throw new Error(mensagemDe(pesos.error));
 
@@ -47,13 +53,15 @@ export async function carregarCatalogo(): Promise<Catalogo> {
   return {
     familias: agruparFamilias(lista),
     avisos: ((avisos.data ?? []) as Aviso[]).filter((a) => a.image_url),
+    config: config.data?.[0] ? { tema: config.data[0].tema, leveOutro: config.data[0].leve_outro } : CONFIG_PADRAO,
     carregadoEm: Date.now(),
   };
 }
 
-/** Escolhidos no admin; sem nenhum, os dois primeiros de cada categoria. */
+/** Escolhidos no admin; sem nenhum, os que mais vendem no caixa. */
 export function destaques(familias: Familia[]): Familia[] {
   const escolhidos = familias.filter((f) => f.destaque || f.lancamento);
   if (escolhidos.length) return escolhidos;
-  return CATEGORIAS.flatMap((c) => familias.filter((f) => f.categoria === c.id).slice(0, 2));
+  const vendidas = maisVendidas(familias);
+  return vendidas.length ? vendidas : CATEGORIAS.flatMap((c) => familias.filter((f) => f.categoria === c.id).slice(0, 2));
 }

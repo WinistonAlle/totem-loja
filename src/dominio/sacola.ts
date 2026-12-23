@@ -1,5 +1,6 @@
 import { maximoVendavel, type Familia, type Opcao } from "./familias";
 import { gramasAtacado, META_GRAMAS, precoUnitario } from "./preco";
+import { brindes, ehPote } from "./promocao";
 
 /** id do produto -> pacotes. Só vive na memória: recarregou, começa outro cliente. */
 export type Sacola = Record<string, number>;
@@ -9,6 +10,8 @@ export type Linha = {
   opcao: Opcao;
   quantidade: number;
   unitario: number;
+  /** Quantos destes são por conta da casa. */
+  brinde: number;
   total: number;
   economia: number;
   /** A mesma linha se o pedido chegar ao atacado. */
@@ -18,6 +21,8 @@ export type Linha = {
 
 export type Soma = {
   total: number; economia: number; pacotes: number; gramas: number;
+  /** Valor do que sai de graça no "compre 1, leve outro". */
+  presente: number;
   /** Chegou aos 10 kg: o pedido inteiro está no preço de atacado. */
   atacado: boolean;
   /** Quanto cai do total ao chegar no atacado. Zero depois de chegar. */
@@ -31,20 +36,26 @@ export function definirQuantidade(sacola: Sacola, opcao: Opcao, quantidade: numb
   return opcao.produto.id in sacola ? { ...sacola, [opcao.produto.id]: q } : { ...resto, [opcao.produto.id]: q };
 }
 
-export function linhasDaSacola(sacola: Sacola, familias: Familia[]): Linha[] {
+export function linhasDaSacola(sacola: Sacola, familias: Familia[], leveOutro = true): Linha[] {
   const indice = new Map(familias.flatMap((f) => f.opcoes.map((o) => [o.produto.id, { f, o }] as const)));
   const itens = Object.entries(sacola).flatMap(([id, quantidade]) => {
     const achado = indice.get(id);
-    return achado ? [{ ...achado, quantidade, gramas: gramasAtacado(achado.o.produto) * quantidade }] : [];
+    return achado ? [{ ...achado, id, quantidade, gramas: gramasAtacado(achado.o.produto) * quantidade }] : [];
   });
+  const gratisCom = (noAtacado: boolean) =>
+    leveOutro
+      ? brindes(itens.filter((i) => ehPote(i.o.produto)).map((i) => ({ id: i.id, quantidade: i.quantidade, preco: precoUnitario(i.o.produto, noAtacado) })))
+      : new Map<string, number>();
   const atacado = itens.reduce((s, i) => s + i.gramas, 0) >= META_GRAMAS;
-  return itens.map(({ f, o, quantidade, gramas }) => {
+  const gratis = gratisCom(atacado), gratisNoAtacado = gratisCom(true);
+  return itens.map(({ f, o, id, quantidade, gramas }) => {
     const unitario = precoUnitario(o.produto, atacado);
+    const brinde = gratis.get(id) ?? 0;
     return {
-      familia: f, opcao: o, quantidade, gramas, unitario,
-      total: unitario * quantidade,
-      economia: (precoUnitario(o.produto, false) - unitario) * quantidade,
-      totalAtacado: precoUnitario(o.produto, true) * quantidade,
+      familia: f, opcao: o, quantidade, gramas, unitario, brinde,
+      total: unitario * (quantidade - brinde),
+      economia: (precoUnitario(o.produto, false) - unitario) * (quantidade - brinde),
+      totalAtacado: precoUnitario(o.produto, true) * (quantidade - (gratisNoAtacado.get(id) ?? 0)),
     };
   });
 }
@@ -53,10 +64,13 @@ export function somar(linhas: Linha[]): Soma {
   const s = (f: (l: Linha) => number) => linhas.reduce((t, l) => t + f(l), 0);
   const gramas = s((l) => l.gramas), total = s((l) => l.total);
   return {
-    total, gramas, economia: s((l) => l.economia), pacotes: s((l) => l.quantidade),
+    total, gramas, economia: s((l) => l.economia), pacotes: s((l) => l.quantidade), presente: s((l) => l.unitario * l.brinde),
     atacado: gramas >= META_GRAMAS, aEconomizar: total - s((l) => l.totalAtacado),
   };
 }
+
+/** Ficou um pote pago sem o par: o cliente ainda tem um de graça para escolher. */
+export const faltaPote = (linhas: Linha[]) => linhas.filter((l) => ehPote(l.opcao.produto)).reduce((s, l) => s + l.quantidade, 0) % 2 === 1;
 
 /** Depois de recarregar o catálogo: tira o que acabou e baixa o que passou do estoque. */
 export function ajustarAoCatalogo(sacola: Sacola, familias: Familia[]): Sacola {

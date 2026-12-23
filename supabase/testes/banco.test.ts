@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { gramasAtacado, META_GRAMAS, precoUnitario } from "../../src/dominio/preco";
+import { brindes, ehPote } from "../../src/dominio/promocao";
 
 const catalogo = JSON.parse(readFileSync("supabase/testes/catalogo.json", "utf8")) as any[];
 const db = new PGlite();
@@ -23,7 +24,11 @@ const pedir = (itens: Array<[string, number]>, total: number, id = uuid(), nome 
     [id, nome, total, JSON.stringify(itens.map(([product_id, quantity]) => ({ product_id, quantity })))]
   )).rows[0]);
 const ehAtacado = (itens: Array<[any, number]>) => itens.reduce((s, [p, q]) => s + gramasAtacado(p) * q, 0) >= META_GRAMAS;
-const total = (itens: Array<[any, number]>) => itens.reduce((s, [p, q]) => s + precoUnitario(p, ehAtacado(itens)) * q, 0);
+const total = (itens: Array<[any, number]>, leveOutro = true) => {
+  const preco = (p: any) => precoUnitario(p, ehAtacado(itens));
+  const gratis = brindes(leveOutro ? itens.filter(([p]) => ehPote(p)).map(([p, quantidade]) => ({ id: p.id, preco: preco(p), quantidade })) : []);
+  return itens.reduce((s, [p, q]) => s + preco(p) * (q - (gratis.get(p.id) ?? 0)), 0);
+};
 const limpar = () => db.exec("delete from public.orders");
 
 beforeAll(async () => {
@@ -114,7 +119,7 @@ describe("criar_pedido_totem", () => {
 
   it("vira atacado exatamente nos 10 kg de cada produto e marca o pedido", async () => {
     await limpar();
-    for (const p of vendaveis.filter((_, i) => i % 8 === 0)) {
+    for (const p of vendaveis.filter((p, i) => i % 8 === 0 && !ehPote(p))) {
       const n = Math.ceil(META_GRAMAS / gramasAtacado(p));
       for (const q of [n - 1, n].filter((x) => x > 0)) {
         const id = uuid();
@@ -124,6 +129,42 @@ describe("criar_pedido_totem", () => {
         await limpar();
       }
     }
+  });
+
+  it("compre 1, leve outro: a cada dois potes um é brinde, com preço cheio guardado", async () => {
+    await limpar();
+    const potes = catalogo.filter(ehPote);
+    expect(potes.length).toBeGreaterThanOrEqual(3);
+    // Preços diferentes, para o banco e a tela terem de escolher o mesmo brinde.
+    for (const [i, p] of potes.entries()) {
+      Object.assign(p, { price_cpf_varejo: 12 + (i % 2), price_cpf_atacado: 12, estoque_cigam: 500 });
+      await db.query("update public.products set price_cpf_varejo = $2, price_cpf_atacado = 12, estoque_cigam = 500 where id = $1", [p.id, p.price_cpf_varejo]);
+    }
+    const outro = vendaveis.find((p) => !ehPote(p));
+    for (let n = 1; n < 28; n++) {
+      const itens = potes.map((p, i) => [p, Math.floor(n / 3 ** i) % 3] as [any, number]).filter(([, q]) => q);
+      if (n % 2) itens.push([outro, 1]);
+      if (n % 9 === 0) itens.push([potes[0], 60]); // passa dos 10 kg só com pote
+      const juntos = [...new Map(itens.map(([p, q]) => [p.id, [p, q] as [any, number]])).values()];
+      const id = uuid();
+      expect((await pedir(juntos.map(([p, q]) => [p.id, q]), total(juntos), id)).total_cents).toBe(total(juntos));
+      const linhas = (await db.query<any>("select i.quantity, i.brinde, i.unit_price_cents, i.product_name from public.order_items i join public.orders o on o.id = i.order_id where o.request_id = $1", [id])).rows;
+      const soma = (f: (l: any) => boolean) => linhas.filter(f).reduce((s, l) => s + Number(l.quantity), 0);
+      const levou = juntos.filter(([p]) => ehPote(p)).reduce((s, [, q]) => s + q, 0);
+      expect(soma((l) => l.brinde)).toBe(Math.floor(levou / 2));
+      expect(soma((l) => /pote/i.test(l.product_name))).toBe(levou);
+      expect(linhas.every((l) => l.unit_price_cents > 0)).toBe(true);
+      await limpar();
+    }
+  });
+
+  it("com a promoção desligada no admin, cobra todos os potes", async () => {
+    const p = catalogo.find(ehPote);
+    await expect(anon(() => db.query("update public.totem_config set leve_outro = false"))).rejects.toThrow(/permission denied/);
+    await como("authenticated", { app_metadata: { role: "admin" } }, () => db.query("update public.totem_config set leve_outro = false"));
+    await expect(pedir([[p.id, 2]], total([[p, 2]]))).rejects.toThrow("PRECO_MUDOU");
+    expect((await pedir([[p.id, 2]], total([[p, 2]], false))).total_cents).toBe(p.price_cpf_varejo * 200);
+    await db.exec("update public.totem_config set leve_outro = true");
   });
 
   it("senha cresce, e reenviar o mesmo pedido não duplica", async () => {

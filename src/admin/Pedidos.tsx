@@ -6,7 +6,7 @@ import { dataHora, useCarga } from "./uso";
 type Pedido = {
   id: string; senha: number | null; customer_name: string | null; status: string; created_at: string; total_cents: number;
   pdv_sync_status: string | null; pdv_sync_error: string | null; pdv_order_number: string | null; pdv_nota_fiscal: string | null; paid_at: string | null;
-  order_items: Array<{ id: string; product_name: string; quantity: number; unit_price_cents: number }>;
+  order_items: Array<{ id: string; product_name: string; quantity: number; unit_price_cents: number; brinde?: boolean }>;
 };
 
 function situacao(p: Pedido): { texto: string; cor: string } {
@@ -28,7 +28,7 @@ export function Pedidos() {
     desde.setHours(0, 0, 0, 0);
     desde.setDate(desde.getDate() - (dias - 1));
     const { data, error } = await supabase.from("orders")
-      .select("id, senha, customer_name, status, created_at, total_cents, pdv_sync_status, pdv_sync_error, pdv_order_number, pdv_nota_fiscal, paid_at, order_items(id, product_name, quantity, unit_price_cents)")
+      .select("id, senha, customer_name, status, created_at, total_cents, pdv_sync_status, pdv_sync_error, pdv_order_number, pdv_nota_fiscal, paid_at, order_items(id, product_name, quantity, unit_price_cents, brinde)")
       .gte("created_at", desde.toISOString()).order("created_at", { ascending: false }).limit(1000);
     if (error) throw error;
     return data as Pedido[];
@@ -80,7 +80,7 @@ export function Pedidos() {
                   </button>
                   {aberto === p.id && (
                     <div className="detalhe">
-                      <ul>{p.order_items.map((i) => <li key={i.id}><span>{Number(i.quantity)} x {i.product_name}</span><span>{reais(Number(i.quantity) * i.unit_price_cents)}</span></li>)}</ul>
+                      <ul>{p.order_items.map((i) => <li key={i.id}><span>{Number(i.quantity)} x {i.product_name}</span><span>{i.brinde ? "Brinde" : reais(Number(i.quantity) * i.unit_price_cents)}</span></li>)}</ul>
                       {p.pdv_nota_fiscal && <p>Nota fiscal {p.pdv_nota_fiscal}</p>}
                       {p.pdv_sync_status === "ERROR" && <p className="erro">Motivo: {p.pdv_sync_error}. O sistema tenta de novo sozinho a cada minuto.</p>}
                       {!p.paid_at && p.status !== "cancelado" && (

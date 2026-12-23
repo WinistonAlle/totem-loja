@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { agruparFamilias, buscarFamilias, familiasCitadas, separarNome, type Produto } from "./familias";
 import { gramasAtacado, precoUnitario } from "./preco";
-import { linhasDaSacola, somar } from "./sacola";
+import { ehPote } from "./promocao";
+import { faltaPote, linhasDaSacola, somar } from "./sacola";
+import { completarAtacado, maisVendidas, sugerir } from "./sugestoes";
 
 const produtos: Produto[] = JSON.parse(readFileSync("supabase/testes/catalogo.json", "utf8"));
 const familias = agruparFamilias(produtos);
@@ -58,10 +60,10 @@ describe("produtos citados no banner", () => {
     p("Salgado Festa Coxinha – Pacote com 50 unidades", 3), p("Salgado Festa Coxinha com Catupiry – Pacote com 50 unidades", 3),
     p("Alho Em Creme Tradicional OMG Pote – 200g", 7), p("Alho Em Creme com Cebola OMG Pote – 200g", 7),
   ]);
-  const citadas = (t: string) => familiasCitadas(t, familias, [{ id: 7, nome: "Alho em creme" }, { id: 2, nome: "Assados" }]).map((f) => f.nome).sort();
+  const citadas = (t: string) => familiasCitadas(t, familias, [{ id: 7, nome: "Alho em creme" }, { id: 2, nome: "Assados" }]).map((f) => f.nomeCompleto).sort();
   it("acha pelo nome, sem trazer parecidos", () => {
     expect(citadas("Conheça nossos novos produtos. Pão Pizza e Hamburgão.")).toEqual(["Hamburgão", "Pão Pizza (grande)"]);
-    expect(citadas("Coxinha com catupiry em dobro")).toEqual(["Coxinha com Catupiry"]);
+    expect(citadas("Coxinha com catupiry em dobro")).toEqual(["Coxinha com Catupiry (festa)"]);
   });
   it("sem produto, usa a categoria; sem nada, fica vazio", () => {
     expect(citadas("Oh My Garlic! Alho em Creme.")).toHaveLength(2);
@@ -94,6 +96,56 @@ describe("preço", () => {
     expect(soma({ k: 19 })).toMatchObject({ atacado: false, gramas: 9500, total: 19 * 2015, economia: 0, aEconomizar: 19 * 495 });
     expect(soma({ k: 20 })).toMatchObject({ atacado: true, total: 20 * 1520, economia: 20 * 495, aEconomizar: 0 });
     expect(soma({ x: 1, g: 2, k: 2 })).toMatchObject({ atacado: true, total: 7650 + 2 * 4600 + 2 * 1520 });
+  });
+});
+
+describe("compre 1, leve outro", () => {
+  const potes = familias.flatMap((f) => f.opcoes).filter((o) => ehPote(o.produto)).slice(0, 2).map((o, i) => ({ ...o.produto, price_cpf_varejo: 12 + i, price_cpf_atacado: 12, estoque_cigam: 99 }));
+  const linhas = (a: number, b: number, vale = true) => linhasDaSacola({ [potes[0].id]: a, [potes[1].id]: b }, agruparFamilias(potes), vale);
+  it("cobra o mais barato do par, misturando sabores", () => {
+    expect(somar(linhas(1, 1))).toMatchObject({ total: 1200, presente: 1300, pacotes: 2 });
+    expect(somar(linhas(2, 0))).toMatchObject({ total: 1200, presente: 1200 });
+    expect(somar(linhas(1, 2))).toMatchObject({ total: 2500, presente: 1300 });
+    expect(somar(linhas(1, 1, false))).toMatchObject({ total: 2500, presente: 0 });
+  });
+  it("sabe quando falta escolher o de graça", () => {
+    expect([linhas(1, 0), linhas(1, 1), linhas(2, 1)].map(faltaPote)).toEqual([true, false, true]);
+  });
+});
+
+describe("sugestões pelas vendas reais", () => {
+  const acha = (nome: string) => familias.find((f) => f.nomeCompleto === nome)!;
+  const sacola = (...nomes: string[]) => linhasDaSacola(Object.fromEntries(nomes.map((n) => [acha(n).opcoes[0].produto.id, 1])), familias);
+  it("festa puxa festa, e nunca repete o que já está na sacola", () => {
+    const l = sacola("Coxinha com Requeijão (festa)");
+    const s = sugerir(l, familias);
+    expect(s).toHaveLength(4);
+    expect(s[0].familia.nomeCompleto).toBe("Croquete de Queijo (festa)");
+    expect(s[0].motivo).toMatch(/^6 em cada 10 levam com Coxinha com Requeijão$/);
+    expect(s.map((x) => x.familia.id)).not.toContain(l[0].familia.id);
+    for (const secao of new Set(s.map((x) => x.familia.secao + x.familia.categoria))) expect(s.filter((x) => x.familia.secao + x.familia.categoria === secao).length).toBeLessThanOrEqual(2);
+  });
+  it("todo produto do cardápio recebe quatro sugestões vendáveis", () => {
+    for (const f of familias) {
+      const s = sugerir(sacola(f.nomeCompleto), familias);
+      expect(s.length, f.nomeCompleto).toBe(4);
+      expect(s.every((x) => x.familia.opcoes.includes(x.opcao))).toBe(true);
+    }
+  });
+  it("perto dos 10 kg mostra o jeito mais barato de completar, com a conta certa", () => {
+    const f = acha("Coxinha (festa)"), id = f.opcoes[0].produto.id;
+    const base = { [id]: 18 }, l = linhasDaSacola(base, familias), soma = somar(l);
+    const c = completarAtacado(l, soma, [])!;
+    const depois = somar(linhasDaSacola({ [id]: 18 + c.quantidade }, familias));
+    expect(c.quantidade).toBe(2);
+    expect(depois.atacado).toBe(true);
+    expect(depois.total - soma.total).toBe(c.aMais);
+    expect(completarAtacado(linhasDaSacola({ [id]: 4 }, familias), somar(linhasDaSacola({ [id]: 4 }, familias)), [])).toBeNull();
+  });
+  it("destaques são os mais vendidos, sem deixar uma categoria tomar conta", () => {
+    const d = maisVendidas(familias);
+    expect(d[0].nome).toBe("Pão de Queijo Premium");
+    expect(Math.max(...[1, 2, 3, 4, 5].map((c) => d.filter((f) => f.categoria === c).length))).toBeLessThanOrEqual(3);
   });
 });
 
