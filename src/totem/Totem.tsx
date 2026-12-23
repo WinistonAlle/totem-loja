@@ -6,6 +6,7 @@ import { enviarPedido } from "../dominio/pedido";
 import { ajustarAoCatalogo, definirQuantidade, linhasDaSacola, somar, type Sacola } from "../dominio/sacola";
 import { mensagemDe } from "../lib/supabase";
 import { registrar } from "../lib/eventos";
+import { ligarArrasto } from "./arrastar";
 import { Cardapio } from "./Cardapio";
 import { Inatividade } from "./Inatividade";
 import { Inicio } from "./Inicio";
@@ -32,6 +33,8 @@ export default function Totem() {
   const [alcance, setAlcance] = useState(false);
   const requestId = useRef(crypto.randomUUID());
   const enviandoRef = useRef(false);
+
+  useEffect(ligarArrasto, []);
 
   const recarregar = useCallback(async () => {
     try {

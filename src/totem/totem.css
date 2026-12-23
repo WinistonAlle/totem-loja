@@ -57,9 +57,10 @@
 /* A moldura da foto repete o oval da logo. Só transform, opacity e clip-path se
    mexem, para rodar liso em aparelho simples. */
 .inicio { position: absolute; inset: 0; width: 100%; background: var(--vermelho) !important; color: #fff !important; overflow: hidden; display: block; text-align: center; }
-.inicio-marca { position: absolute; z-index: 3; top: 0; left: 50%; width: min(29rem, 62%); translate: -50% 0; padding: 2rem 4.4rem 3.6rem; background: #fff; border-radius: 0 0 50% 50% / 0 0 46% 46%; box-shadow: 0 -4rem 0 #fff; animation: desce 560ms var(--mola) both; }
-.inicio-marca img { display: block; width: 100%; }
-.inicio-titulo { position: absolute; z-index: 2; top: 20%; left: 0; right: 0; font-weight: 900; font-size: min(12.2rem, 22vw); line-height: 0.86; letter-spacing: -0.035em; color: var(--amarelo); }
+.inicio-marca { position: absolute; z-index: 3; top: 2.8%; left: 50%; width: min(24rem, 50%); translate: -50% 0; animation: desce 560ms var(--mola) both; }
+/* A fita da logo é vermelha como o fundo: a sombra é o que a separa. */
+.inicio-marca img { display: block; width: 100%; filter: drop-shadow(0 0.3rem 0.7rem rgb(70 0 0 / 0.6)); }
+.inicio-titulo { position: absolute; z-index: 2; top: 20.6%; left: 0; right: 0; font-weight: 900; font-size: min(12.2rem, 22vw); line-height: 0.86; letter-spacing: -0.035em; color: var(--amarelo); }
 .inicio-titulo > span { display: block; white-space: pre; }
 .inicio-titulo i { display: inline-block; font-style: normal; animation: letra 420ms var(--mola) both; }
 .inicio-palco { position: absolute; z-index: 1; left: -14%; right: -14%; top: 44%; bottom: 8%; overflow: hidden; border-top: 1.1rem solid var(--amarelo); border-radius: 50% 50% 0 0 / 24% 24% 0 0; background: var(--amarelo); }
@@ -94,9 +95,19 @@
 .lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.3rem 1.8rem 3rem; scrollbar-width: none; }
 .secao { font-size: 1.8rem; font-weight: 800; letter-spacing: -0.02em; padding: 2.2rem 0 1rem !important; }
 .lista > div:first-child > .secao { padding-top: 0.6rem !important; }
-.avisos { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-bottom: 1.8rem; }
-.avisos { align-items: center; }
-.avisos img { flex: none; height: auto; max-height: 18.5rem; width: auto; max-width: 100%; border-radius: 1.6rem; scroll-snap-align: start; background: var(--amarelo-claro); }
+.avisos { margin-bottom: 1.4rem; }
+.avisos-janela { overflow: hidden; border-radius: 1.8rem; touch-action: pan-y; cursor: grab; }
+.avisos-janela:active { cursor: grabbing; }
+.avisos-fila { display: flex; }
+.avisos-fila[data-solta="true"] { transition: transform 460ms var(--pousa); }
+.aviso { flex: none; min-width: 0; }
+.aviso > div { position: relative; overflow: hidden; aspect-ratio: 1.95; border-radius: 1.8rem; }
+.aviso img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.aviso .aviso-fundo { object-fit: cover; transform: scale(1.15); filter: blur(1.1rem); }
+.avisos-pontos { display: flex; justify-content: center; }
+.avisos-pontos button { padding: 1rem 0.4rem !important; }
+.avisos-pontos i { display: block; width: 0.9rem; height: 0.9rem; border-radius: 99rem; background: #e2c9a4; transition: width 260ms var(--pousa), background-color 260ms; }
+.avisos-pontos [aria-current="true"] i { width: 2.8rem; background: var(--vermelho); }
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1.8rem 1.2rem; }
 .cartao { position: relative; display: flex; animation: brota 340ms var(--pousa) both; }
 /* Entram em cascata curta; do décimo em diante já estão abaixo da dobra. */
@@ -229,7 +240,7 @@
 
 /* Tela deitada ----------------------------------------------------------- */
 @media (min-aspect-ratio: 1/1) {
-  .inicio-marca { left: 5%; translate: 0 0; width: min(21rem, 27%); padding: 1.3rem 3.2rem 2.6rem; }
+  .inicio-marca { left: 5%; top: 6%; translate: 0 0; width: min(17rem, 22%); }
   .inicio-titulo { left: 5%; right: 52%; top: 34%; text-align: left; font-size: min(9.6rem, 10.4vw); }
   .inicio-palco { left: 49%; right: -12%; top: -12%; bottom: -12%; border-top: 0; border-left: 1.1rem solid var(--amarelo); border-radius: 50% 0 0 50% / 50% 0 0 50%; }
   .inicio-palco img { padding: 0 18% 0 0; }
@@ -239,6 +250,7 @@
   .inicio-toque svg { width: 2.3rem; height: 2.3rem; }
   .inicio-ajuda { font-size: 1.35rem; max-width: 20rem; }
   .escolhas.curtas { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); }
+  .aviso + .aviso { padding-left: 0.6rem; } .aviso:not(:last-child) { padding-right: 0.6rem; }
   .aba .foto { width: 4.4rem; }
   .trilho-logo { padding: 0.8rem 2.4rem 1.1rem; margin-bottom: 0.4rem; }
   .veu { place-items: center; padding: 1.5rem; }
@@ -258,7 +270,7 @@
   .aba { font-size: 0.82rem !important; padding: 0.6rem 0.2rem !important; margin-left: 0.3rem; width: calc(100% - 0.3rem); border-radius: 1rem 0 0 1rem; }
   .aba .foto { width: 3.4rem; }
   .topo { padding: 1rem; } .topo h1 { font-size: 2rem; }
-  .lista { padding: 0.3rem 1rem 2rem; } .avisos img { max-height: 9.5rem; }
+  .lista { padding: 0.3rem 1rem 2rem; }
   .grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem 0.8rem; }
   .cartao-nome { font-size: 1.02rem; } .cartao-info { font-size: 0.9rem; } .cartao-preco { font-size: 1.25rem; }
   .cartao-mais { min-width: 3rem; height: 3rem; padding: 0 0.5rem !important; } .cartao-mais svg { width: 1.5rem; height: 1.5rem; }
@@ -278,12 +290,12 @@
   .nome-pergunta { font-size: 2.1rem; } .nome-campo { font-size: 2rem; min-height: 4rem; margin: 1rem 0; }
   .teclado > div { gap: 0.25rem; } .teclado button, .vitrine .teclado button { height: 3rem; font-size: 1.2rem !important; border-radius: 0.5rem; }
   .teclado .acentos button { height: 2.4rem; font-size: 1rem !important; }
-  .inicio-marca { padding: 1rem 2.3rem 1.9rem; } .inicio-palco, .inicio-toque { border-top-width: 0.7rem; }
+  .inicio-palco, .inicio-toque { border-top-width: 0.7rem; }
   .inicio-toque { font-size: 1.7rem; padding: 1rem 2rem; border-top-width: 0; margin-top: -1.6rem; box-shadow: 0 0 0 0.45rem var(--amarelo); } .inicio-toque svg { width: 1.8rem; height: 1.8rem; } .inicio-ajuda { font-size: 1.1rem; max-width: 19rem; margin-top: 0; }
   .senha h1 { font-size: 2.1rem; } .senha-nome { font-size: 1.6rem; } .senha-texto { font-size: 1.2rem; } .senha .botao { min-width: 15rem; }
 }
 
-@keyframes desce { from { transform: translateY(-100%); } }
+@keyframes desce { from { transform: translateY(-60%); opacity: 0; } }
 @keyframes letra { from { transform: translateY(45%) rotate(8deg) scale(0.7); opacity: 0; } }
 @keyframes revela { from { clip-path: circle(0% at 50% 100%); } to { clip-path: circle(130% at 50% 100%); } }
 @keyframes aproxima { from { transform: scale(1); } to { transform: scale(1.07); } }

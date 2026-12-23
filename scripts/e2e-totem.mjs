@@ -135,6 +135,30 @@ async function ateConfirmar(pg) {
 }
 
 testes.push(
+  ["rola com a roda e arrastando com o mouse, sem abrir produto; banner passa", async () => {
+    const { pg, fechar } = await abrir(TELAS["totem em pé"], ok, { contexto: { hasTouch: false } });
+    await pg.route("**/rest/v1/notices**", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([1, 2].map((n) => ({ id: `${n}`, title: `Banner ${n}`, image_url: "/pwa-512x512.png" }))) }));
+    await pg.reload();
+    await botao(pg, "Começar meu pedido").click();
+    const topo = () => pg.locator(".lista").evaluate((e) => e.scrollTop);
+    const b = await pg.locator(".avisos-janela").boundingBox();
+    const y = b.y + b.height / 2;
+    await pg.mouse.move(b.x + b.width * 0.8, y); await pg.mouse.down();
+    await pg.mouse.move(b.x + b.width * 0.3, y, { steps: 8 }); await pg.mouse.up();
+    await pg.locator('[aria-label="Promoção 2 de 2"][aria-current="true"]').waitFor();
+    await pg.mouse.move(700, 1500); await pg.mouse.down();
+    await pg.mouse.move(700, 900, { steps: 10 }); await pg.mouse.up();
+    const arrastou = await topo();
+    exigir(arrastou > 400, `arrastar não rolou: ${arrastou}`);
+    exigir(!(await pg.locator(".folha").count()), "arrastar abriu o produto");
+    await pg.waitForTimeout(900);
+    await pg.locator(".lista").evaluate((e) => { e.scrollTop = 0; });
+    await pg.mouse.wheel(0, 500); await pg.waitForTimeout(300);
+    exigir(await topo() > 300, "a roda do mouse não rolou");
+    await pg.locator(".cartao-abrir").nth(4).click();
+    await pg.locator(".folha").waitFor();
+    await fechar();
+  }],
   ["rede cai na confirmação: insiste com o mesmo pedido", async () => {
     let n = 0;
     const { pg, estado, fechar } = await abrir(TELAS["totem em pé"], (json, e, rota) => (++n === 1 ? rota.abort() : ok(json, e)));

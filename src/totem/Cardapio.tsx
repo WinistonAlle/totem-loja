@@ -5,6 +5,7 @@ import { buscarFamilias, precoInicial, type Familia, type Opcao } from "../domin
 import { reais } from "../dominio/preco";
 import type { Sacola } from "../dominio/sacola";
 import logo from "../imagens/logo.webp";
+import { Banners } from "./Banners";
 import { Foto } from "./pecas";
 import { Teclado } from "./Teclado";
 
@@ -104,7 +105,7 @@ export function Cardapio({ catalogo, sacola, soma, alcance, aoAlternarAlcance, a
           ) : (
             <>
               {atual.id === 0 && catalogo.avisos.length > 0 && (
-                <div className="avisos" role="region" aria-label="Promoções" tabIndex={0}>{catalogo.avisos.map((a) => <img key={a.id} src={a.image_url} alt={a.title} />)}</div>
+                <Banners avisos={catalogo.avisos} />
               )}
               {secoes.map(([secao, familias]) => (
                 <div key={secao}>
