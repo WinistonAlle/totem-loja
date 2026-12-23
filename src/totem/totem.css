@@ -38,7 +38,7 @@
 }
 .botao:active:not(:disabled), .redondo:active:not(:disabled) { transform: scale(0.96); }
 .botao:active:not(:disabled) { background: var(--vermelho-fundo) !important; }
-.botao:disabled { background: #eadfce !important; color: var(--tinta-suave) !important; }
+.botao:disabled { background: var(--linha) !important; color: var(--tinta-suave) !important; }
 .botao.vazado { background: #fff !important; color: var(--tinta) !important; box-shadow: inset 0 0 0 0.16rem var(--tinta); }
 .botao.vazado:active { background: var(--amarelo-claro) !important; }
 .botao.claro { background: var(--amarelo) !important; color: var(--tinta) !important; }
@@ -58,7 +58,7 @@
 .inicio { position: absolute; inset: 0; width: 100%; background: var(--vermelho) !important; color: #fff !important; overflow: hidden; display: block; text-align: center; }
 .inicio-marca { position: absolute; z-index: 3; top: 2.8%; left: 50%; width: min(24rem, 50%); translate: -50% 0; animation: desce 560ms var(--mola) both; }
 /* A fita da logo é vermelha como o fundo: a sombra é o que a separa. */
-.inicio-marca img { display: block; width: 100%; filter: drop-shadow(0 0.3rem 0.7rem rgb(70 0 0 / 0.6)); }
+.inicio-marca img { display: block; width: 100%; filter: drop-shadow(0 0.3rem 0.7rem rgb(0 0 0 / 0.45)); }
 .inicio-titulo { position: absolute; z-index: 2; top: 20.6%; left: 0; right: 0; font-weight: 900; font-size: min(12.2rem, 22vw); line-height: 0.86; letter-spacing: -0.035em; color: var(--amarelo); }
 .inicio-titulo > span { display: block; white-space: pre; }
 .inicio-titulo i { display: inline-block; font-style: normal; animation: letra 420ms var(--mola) both; }
@@ -73,6 +73,25 @@
 .inicio:disabled .inicio-toque, .inicio:disabled .inicio-toque::before { animation: none; }
 .inicio:disabled .inicio-toque { background: var(--tinta); }
 .inicio-ajuda { font-size: 1.55rem; font-weight: 600; line-height: 1.25; max-width: 30rem; margin-top: 0.6rem; text-wrap: balance; }
+
+/* Enfeites de época ------------------------------------------------------ */
+/* Só transform e opacity se mexem. As cores vêm do tema (dominio/temas.ts). */
+.varal { position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 5.2rem; pointer-events: none; }
+.varal-fio { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.varal-fio path { fill: none; stroke: var(--amarelo); stroke-width: 0.16rem; vector-effect: non-scaling-stroke; }
+.varal i { position: absolute; width: 4.4rem; margin-left: -2.2rem; transform-origin: 50% 0; animation: balanca 3.6s ease-in-out infinite alternate; }
+.varal i svg, .ar i svg { display: block; width: 100%; overflow: visible; }
+.ar { position: absolute; z-index: 1; inset: 0; overflow: hidden; pointer-events: none; }
+.ar i { position: absolute; }
+.ar.cai i { top: -6rem; animation: cai linear infinite; }
+.ar.sobe i { bottom: -7rem; animation: sobe linear infinite; }
+.ar.pisca i { animation: estoura ease-out infinite; }
+.vitrine { position: relative; }
+.vitrine .varal { height: 1.5rem; } .vitrine .varal i { width: 1.9rem; margin-left: -0.95rem; } .vitrine .varal-fio path { stroke: var(--tinta-suave); stroke-width: 0.1rem; }
+.totem:not([data-tema="padrao"]) .topo { padding-top: 3.4rem; }
+.escolha { position: relative; } .escolha .varal { height: 2.4rem; } .escolha .varal i { width: 3rem; margin-left: -1.5rem; }
+.totem:not([data-tema="padrao"]) .escolha { padding-top: 5.8rem !important; }
+.senha { position: relative; }
 
 /* Cardápio ------------------------------------------------------------- */
 .cardapio { display: grid; grid-template: minmax(0, 1fr) auto / 12.5rem minmax(0, 1fr); }
@@ -105,7 +124,7 @@
 .aviso .aviso-fundo { object-fit: cover; transform: scale(1.15); filter: blur(1.1rem); }
 .avisos-pontos { display: flex; justify-content: center; }
 .avisos-pontos button { padding: 1rem 0.4rem !important; }
-.avisos-pontos i { display: block; width: 0.9rem; height: 0.9rem; border-radius: 99rem; background: #e2c9a4; transition: width 260ms var(--pousa), background-color 260ms; }
+.avisos-pontos i { display: block; width: 0.9rem; height: 0.9rem; border-radius: 99rem; background: var(--linha); transition: width 260ms var(--pousa), background-color 260ms; }
 .avisos-pontos [aria-current="true"] i { width: 2.8rem; background: var(--vermelho); }
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1.8rem 1.2rem; }
 .cartao { position: relative; display: flex; animation: brota 340ms var(--pousa) both; }
@@ -255,10 +274,10 @@
 .modo > img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .modo-texto { display: grid; gap: 0.7rem; padding: 1.5rem 2rem 1.9rem; font-size: 1.65rem; line-height: 1.2; }
 .modo-texto > strong { font-size: 5rem; font-weight: 900; line-height: 0.88; letter-spacing: -0.05em; color: var(--vermelho); }
-.regua { position: relative; display: block; height: 1.3rem; border-radius: 99rem; overflow: hidden; background: #f3dfc0; }
+.regua { position: relative; display: block; height: 1.3rem; border-radius: 99rem; overflow: hidden; background: var(--linha); }
 .de-atacado .regua { background: #fff; }
 .regua i { position: absolute; inset: 0; border-radius: inherit; background: var(--vermelho); transform-origin: left; transition: transform 460ms var(--pousa), background-color 260ms; }
-.regua .somando { background: #ef9a8f; }
+.regua .somando { background: var(--vermelho); opacity: 0.4; }
 .regua[data-cheia="true"] i { background: var(--verde); }
 .modo .regua i { animation: enche 2.6s 700ms var(--pousa) both; }
 .rodape { grid-column: 1 / -1; background: #fff; box-shadow: 0 -0.12rem 0 var(--linha); min-width: 0; }
@@ -274,7 +293,7 @@
 .passo-corpo .faixa { padding: 1.2rem 0 1.4rem; border-bottom: 0.12rem solid var(--linha); }
 .cartao-preco .de-varejo { font-size: 1.05rem; margin-top: 0.1rem; }
 .precos { margin-top: 1.6rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; font-size: 1.25rem; }
-.precos > div { display: grid; padding: 0.9rem 1.2rem; border-radius: 1.2rem; background: #faf3e6; color: var(--tinta-suave); transition: background-color 260ms, color 260ms; }
+.precos > div { display: grid; padding: 0.9rem 1.2rem; border-radius: 1.2rem; background: var(--amarelo-claro); color: var(--tinta-suave); transition: background-color 260ms, color 260ms; }
 .precos > div strong { font-size: 2.1rem; font-weight: 900; line-height: 1.05; }
 .precos > div[aria-current="true"] { background: var(--amarelo); color: var(--tinta); }
 .precos[data-cheia="true"] > div[aria-current="true"] { background: var(--verde); color: #fff; }
@@ -332,6 +351,8 @@
 
 /* Celular (link aberto fora do totem) ------------------------------------ */
 @media (max-width: 600px) {
+  .varal { height: 3.4rem; } .varal i { width: 2.6rem; margin-left: -1.3rem; }
+  .totem:not([data-tema="padrao"]) .topo { padding-top: 2.8rem; } .totem:not([data-tema="padrao"]) .escolha { padding-top: 5.4rem !important; }
   .cardapio { grid-template-columns: 5.6rem minmax(0, 1fr); }
   .trilho-logo { padding: 0.6rem 0.5rem 0.8rem; }
   .aba { font-size: 0.82rem !important; padding: 0.6rem 0.2rem !important; margin-left: 0.3rem; width: calc(100% - 0.3rem); border-radius: 1rem 0 0 1rem; }
@@ -372,6 +393,10 @@
   .senha h1 { font-size: 2.1rem; } .senha-nome { font-size: 1.6rem; } .senha-texto { font-size: 1.2rem; } .senha .botao { min-width: 15rem; }
 }
 
+@keyframes balanca { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+@keyframes cai { to { transform: translate(4rem, calc(100vh + 12rem)) rotate(320deg); } }
+@keyframes sobe { 50% { transform: translate(2rem, -55vh) rotate(6deg); } to { transform: translate(-1rem, calc(-100vh - 14rem)) rotate(-6deg); } }
+@keyframes estoura { from { transform: scale(0.1) rotate(0deg); opacity: 0; } 30% { opacity: 1; } 70%, to { transform: scale(1.1) rotate(20deg); opacity: 0; } }
 @keyframes desce { from { transform: translateY(-60%); opacity: 0; } }
 @keyframes letra { from { transform: translateY(45%) rotate(8deg) scale(0.7); opacity: 0; } }
 @keyframes revela { from { clip-path: circle(0% at 50% 100%); } to { clip-path: circle(130% at 50% 100%); } }
@@ -390,6 +415,7 @@
 @keyframes encolhe { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) {
   .totem *, .totem { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition: none !important; }
+  .ar { display: none; }
   .totem .festa-carimbo { animation: none !important; }
   .senha .botao i { animation: none !important; }
 }

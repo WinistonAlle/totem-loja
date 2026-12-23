@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { carregarCatalogo, type Catalogo } from "../dominio/catalogo";
 import type { Familia, Opcao } from "../dominio/familias";
 import { fotoLeve } from "../dominio/foto";
-import { enviarPedido } from "../dominio/pedido";
+import { DEMO, enviarPedido } from "../dominio/pedido";
 import { ehPote } from "../dominio/promocao";
 import { ajustarAoCatalogo, definirQuantidade, faltaPote, linhasDaSacola, somar, type Sacola } from "../dominio/sacola";
+import { temaAtual, variaveis } from "../dominio/temas";
 import { mensagemDe } from "../lib/supabase";
 import { registrar } from "../lib/eventos";
 import { ligarArrasto } from "./arrastar";
@@ -21,6 +22,9 @@ import { Senha } from "./Senha";
 import "./totem.css";
 
 type Tela = "inicio" | "escolha" | "cardapio" | "sacola" | "nome" | "senha";
+
+/** Só na demonstração: /?tema=junina mostra qualquer época. */
+const TEMA_DA_DEMO = DEMO ? new URLSearchParams(location.search).get("tema") : null;
 
 const RECARREGAR_CATALOGO_MS = 2 * 60_000;
 
@@ -80,6 +84,8 @@ export default function Totem() {
   }, [catalogo]);
 
   const familias = useMemo(() => catalogo?.familias ?? [], [catalogo]);
+  // Recalcula quando o cardápio recarrega na tela de início: à meia-noite o tema vira sozinho.
+  const tema = useMemo(() => temaAtual(TEMA_DA_DEMO ?? catalogo?.config.tema ?? "auto"), [catalogo]);
   const leveOutro = catalogo?.config.leveOutro ?? true;
   const potes = useMemo(() => (leveOutro ? familias.filter((f) => f.opcoes.every((o) => ehPote(o.produto))) : []), [familias, leveOutro]);
   const falta = potes.length > 0 && faltaPote(linhasDaSacola(sacola, familias));
@@ -143,14 +149,14 @@ export default function Totem() {
   }
 
   return (
-    <div className="totem" data-tela={tela} onContextMenu={(e) => e.preventDefault()}>
+    <div className="totem" data-tela={tela} data-tema={tema.id} style={variaveis(tema) as CSSProperties} onContextMenu={(e) => e.preventDefault()}>
       {tela === "inicio" && (
-        <Inicio pronto={!!catalogo} semConexao={semConexao} aoComecar={() => { setSacola({}); setTela("escolha"); }} />
+        <Inicio tema={tema} pronto={!!catalogo} semConexao={semConexao} aoComecar={() => { setSacola({}); setTela("escolha"); }} />
       )}
-      {tela === "escolha" && <Escolha aoVoltar={recomecar} aoEscolher={(m) => { setModo(m); setTela("cardapio"); }} />}
+      {tela === "escolha" && <Escolha tema={tema} aoVoltar={recomecar} aoEscolher={(m) => { setModo(m); setTela("cardapio"); }} />}
       {tela === "cardapio" && catalogo && (
         <Cardapio
-          catalogo={catalogo} potes={potes} sacola={sacola} soma={soma} modo={modo}
+          tema={tema} catalogo={catalogo} potes={potes} sacola={sacola} soma={soma} modo={modo}
           aoTrocarModo={() => setModo((m) => (m === "atacado" ? "varejo" : "atacado"))}
           aoAbrir={setAberta} aoMudar={mudar} aoVerSacola={() => setTela("sacola")} aoCancelar={recomecar}
         />
@@ -164,7 +170,7 @@ export default function Totem() {
       {tela === "nome" && (
         <Nome nome={nome} total={soma.total} enviando={enviando} aoMudar={setNome} aoVoltar={() => setTela("sacola")} aoConfirmar={confirmar} />
       )}
-      {tela === "senha" && recibo && <Senha nome={nome.trim()} senha={recibo.senha} total={recibo.total} aoTerminar={recomecar} />}
+      {tela === "senha" && recibo && <Senha tema={tema} nome={nome.trim()} senha={recibo.senha} total={recibo.total} aoTerminar={recomecar} />}
 
       {aberta && potes.includes(aberta) && (
         <LeveOutro
@@ -179,7 +185,7 @@ export default function Totem() {
           aoAdicionar={(opcao, quantidade) => { mudar(opcao, (sacola[opcao.produto.id] ?? 0) + quantidade); setAberta(null); }}
         />
       )}
-      {festa === "agora" && <Festa economia={soma.economia} aoFim={acabarFesta} />}
+      {festa === "agora" && <Festa tema={tema} economia={soma.economia} aoFim={acabarFesta} />}
       {recado && (
         <div className="veu centro" role="alertdialog" aria-modal="true" aria-labelledby="recado-titulo">
           <div className="caixa">

@@ -4,6 +4,7 @@ const PASSOS = [
   { alvo: "pedidos", titulo: "Pedidos", texto: "Tudo o que os clientes montaram no totem, com a senha de cada um. Toque num pedido para ver os itens, reenviar ao caixa ou cancelar." },
   { alvo: "produtos", titulo: "Produtos", texto: "Troque foto, nome e categoria, marque o que acabou e escolha os destaques. Preço e estoque vêm do CIGAM sozinhos." },
   { alvo: "avisos", titulo: "Banners", texto: "As imagens que aparecem no topo de Destaques. Publique, esconda ou apague quando a promoção acabar." },
+  { alvo: "aparencia", titulo: "Temas", texto: "O totem se veste sozinho para Natal, Festa Junina e outras datas. Aqui você fixa um tema se quiser, e liga ou desliga o compre 1, leve outro." },
   { alvo: "saude", titulo: "Saúde", texto: "Mostra se o totem está funcionando. Se algo falhar, o motivo aparece aqui." },
 ];
 

@@ -41,3 +41,22 @@ Publicar: ver [DEPLOY.md](DEPLOY.md).
 O pedido inteiro passa para o preço de atacado aos **10 kg**, misturando produtos. Pacote de 50 salgados conta 500 g e pacote de 10 grandes conta 2 kg. A regra veio das vendas do PDV (2.487 pedidos, set a dez/2026) e está em dois lugares que precisam andar juntos: `src/dominio/preco.ts` e `criar_pedido_totem` na migração. Os testes comparam os dois com o catálogo inteiro.
 
 A tabela do CIGAM é a `CIGAM_TABELA_PRECO_ATACADO` do `.env` do servidor (padrão `003`; a loja usa mais a `004`). Ela define o preço da tela e a tabela que vai no pedido para o PDV. **Confirmar com o dono antes de entrar em produção.**
+
+## Compre 1, leve outro
+
+Vale para os potes de alho em creme (`OMG Pote` no nome), misturando sabores: a cada dois, um sai de graça e o cobrado é o mais barato do par, como o caixa já fazia. A conta está em `src/dominio/promocao.ts` e, igual, em `criar_pedido_totem`.
+
+No caixa e no CIGAM: o brinde vai para a fila do PDV com `bonificacao: true` e preço cheio. O PDV não cobra esse item e, ao fechar a venda, cria sozinho um segundo pedido no CIGAM (tipo de nota B, condição 262, série REC), apontando para o pedido pago. O PDV não precisou mudar.
+
+Liga e desliga no admin, em Temas.
+
+## Sugestões e mais vendidos
+
+`src/dominio/combinacoes.json` guarda o que mais sai e o que sai junto, medido nas vendas do PDV. Dele vêm os Destaques, a ordem das categorias e "Combina com o seu pedido". `npm run combinacoes` refaz (só lê; precisa do `.env` do servidor). Vale rodar a cada dois ou três meses ou quando o mix mudar.
+
+A partir de 6 kg a sacola mostra o jeito mais barato de completar os 10 kg. Como o pedido inteiro baixa de preço, às vezes levar mais custa menos.
+
+## Temas
+
+`src/dominio/temas.ts` tem as cores, os enfeites e o calendário (Páscoa, Carnaval, Dia das Mães e Black Friday são calculados para qualquer ano). No automático, troca sozinho à meia-noite de Brasília; no admin dá para fixar um. Na demonstração, `/?tema=junina` mostra qualquer época.
+

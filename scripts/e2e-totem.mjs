@@ -242,6 +242,18 @@ testes.push(
     exigir(/Leve mais e pague menos|Por mais R\$/.test(antes), antes);
     await fechar();
   }],
+  ...["anonovo", "carnaval", "pascoa", "maes", "junina", "brasil", "criancas", "blackfriday", "natal"].map((tema) => [`tema ${tema}: legível e sem estouro`, async () => {
+    const { pg, estado, fechar } = await abrir(TELAS[tema === "natal" ? "celular" : tema === "junina" ? "totem deitado" : "totem em pé"], ok, { config: { tema } });
+    const foto = async (t) => { await pg.waitForTimeout(700); if (pasta) await pg.screenshot({ path: `${pasta}/tema-${tema}-${t}.png` }); await semEstouro(pg, `${tema}/${t}`); await acessivel(pg, `${tema}/${t}`); };
+    await pg.locator(`.totem[data-tema="${tema}"]`).waitFor();
+    await foto("1");
+    await botao(pg, "Começar meu pedido").click();
+    await foto("2");
+    await botao(pg, /^Atacado/).click();
+    await foto("3");
+    exigir(!estado.erros.length, estado.erros.join("; "));
+    await fechar();
+  }]),
   ["rola com a roda e arrastando com o mouse, sem abrir produto; banner passa", async () => {
     const { pg, fechar } = await abrir(TELAS["totem em pé"], ok, { contexto: { hasTouch: false } });
     await pg.route("**/rest/v1/notices**", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([1, 2].map((n) => ({ id: `${n}`, title: `Banner ${n}`, body: n === 1 ? "Coxinha com Requeijão" : "Alho em creme", image_url: "/pwa-512x512.png" }))) }));
@@ -340,9 +352,14 @@ testes.push(
   }],
 );
 
-await Promise.all(testes.map(async ([nome, rodar]) => {
-  try { await rodar(); console.log(`ok     ${nome}`); }
-  catch (e) { falhas.push(nome); console.log(`FALHOU ${nome}\n       ${String(e.message).split("\n").slice(0, 6).join("\n       ")}`); }
+// Oito por vez: mais que isso disputa a máquina e as animações atrasam.
+const fila = [...testes];
+await Promise.all(Array.from({ length: 8 }, async () => {
+  for (let t; (t = fila.shift());) {
+    const [nome, rodar] = t;
+    try { await rodar(); console.log(`ok     ${nome}`); }
+    catch (e) { falhas.push(nome); console.log(`FALHOU ${nome}\n       ${String(e.message).split("\n").slice(0, 6).join("\n       ")}`); }
+  }
 }));
 await navegador.close();
 await new Promise((r) => servidor.httpServer.close(r));

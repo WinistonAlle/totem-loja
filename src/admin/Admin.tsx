@@ -1,7 +1,8 @@
-import { Activity, HelpCircle, Image, LogOut, Moon, Package, ReceiptText, Sun } from "lucide-react";
+import { Activity, HelpCircle, Image, LogOut, Moon, Package, Palette, ReceiptText, Sun } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { mensagemDe, supabase } from "../lib/supabase";
 import logo from "../imagens/logo.webp";
+import { Aparencia } from "./Aparencia";
 import { Avisos } from "./Avisos";
 import { Pedidos } from "./Pedidos";
 import { Produtos } from "./Produtos";
@@ -13,6 +14,7 @@ const ABAS = [
   { id: "pedidos", nome: "Pedidos", Icone: ReceiptText, Tela: Pedidos },
   { id: "produtos", nome: "Produtos", Icone: Package, Tela: Produtos },
   { id: "avisos", nome: "Banners", Icone: Image, Tela: Avisos },
+  { id: "aparencia", nome: "Temas", Icone: Palette, Tela: Aparencia },
   { id: "saude", nome: "Saúde", Icone: Activity, Tela: Saude },
 ] as const;
 

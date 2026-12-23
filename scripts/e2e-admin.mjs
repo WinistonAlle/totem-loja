@@ -37,6 +37,7 @@ async function rodar(nome, viewport, papel) {
     if (m !== "GET") { gravou.push({ m, tabela, corpo: r.postDataJSON(), filtro: u.search }); return json([{ id: "a" }]); }
     if (tabela === "orders") return json(pedidos);
     if (tabela === "products") return json(produtos);
+    if (tabela === "totem_config") return json([{ tema: "auto", leve_outro: true }]);
     if (tabela === "notices") return json([{ id: "n", title: "Compre 1, leve outro", image_url: null, is_published: true }]);
     if (tabela === "app_events") return json([{ id: "e", event_name: "order_failure", severity: "error", message: "SEM_PRECO", created_at: new Date(agora).toISOString() }]);
     return json([]);
@@ -57,11 +58,11 @@ async function rodar(nome, viewport, papel) {
     await pg.getByText("Este usuário não administra o totem.").waitFor();
     return ctx.close();
   }
-  await pg.getByText("1 de 4").waitFor();
+  await pg.getByText("1 de 5").waitFor();
   await foto("2-tour");
   const [luz, alvo] = await Promise.all([".tour-luz", '[data-tour="pedidos"]'].map((s) => pg.locator(s).boundingBox()));
   exigir(Math.abs(luz.y + 6 - alvo.y) < 3, "a luz do tour não está sobre o botão");
-  for (let i = 0; i < 3; i++) await b("Próximo").click();
+  for (let i = 0; i < 4; i++) await b("Próximo").click();
   await b("Entendi").click();
   await b("Pedidos").click();
   await pg.getByText("Não chegou ao caixa").click();
@@ -85,6 +86,14 @@ async function rodar(nome, viewport, papel) {
   await b("Banners").click();
   await b("Esconder").click();
   await foto("6-banners");
+  await b("Temas").click();
+  await pg.getByText("Trocar de tema sozinho").waitFor();
+  await foto("6-temas");
+  await b("Festa Junina", false).click();
+  await b("Desligar promoção").click();
+  await pg.waitForTimeout(200);
+  const c = gravou.filter((g) => g.tabela === "totem_config").map((g) => g.corpo);
+  exigir(c[0]?.tema === "junina" && c[1]?.leve_outro === false, `tema ou promoção gravou errado: ${JSON.stringify(c)}`);
   await b("Saúde").click();
   await pg.getByText("Pedido falhou").waitFor();
   await b("Tema claro").click();

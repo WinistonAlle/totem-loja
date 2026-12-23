@@ -1,15 +1,18 @@
 import { ArrowLeft, Check } from "lucide-react";
 import { META_GRAMAS, quilos, reais } from "../dominio/preco";
 import type { Soma } from "../dominio/sacola";
+import type { Tema } from "../dominio/temas";
 import atacado from "../imagens/inicio-coxinha.webp";
 import varejo from "../imagens/inicio-pao-de-queijo.webp";
+import { Varal } from "./Enfeites";
 
 export type Modo = "varejo" | "atacado";
 
 /** A pergunta logo depois do "Toque para pedir". */
-export function Escolha({ aoEscolher, aoVoltar }: { aoEscolher: (m: Modo) => void; aoVoltar: () => void }) {
+export function Escolha({ tema, aoEscolher, aoVoltar }: { tema: Tema; aoEscolher: (m: Modo) => void; aoVoltar: () => void }) {
   return (
     <main className="escolha">
+      <Varal tema={tema} />
       <header>
         <button className="redondo" aria-label="Voltar ao início" onClick={aoVoltar}><ArrowLeft /></button>
         <h1>Como vai ser hoje?</h1>

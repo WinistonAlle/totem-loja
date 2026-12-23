@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
 import { reais } from "../dominio/preco";
+import type { Tema } from "../dominio/temas";
+import { FORMAS, TONS } from "./formas";
 
 const DURA_MS = 2800;
-const CORES = ["#d3160f", "#ffc928", "#ffffff", "#17713a", "#ff7a1a"];
 
-type Pedaco = { x: number; y: number; vx: number; vy: number; giro: number; vgiro: number; tam: number; cor: string; pao: boolean; fase: number };
+type Pedaco = { x: number; y: number; vx: number; vy: number; giro: number; vgiro: number; tam: number; cor: string; pao: boolean; enfeite: boolean; fase: number };
 
 /**
  * Comemora a chegada ao atacado: papel picado e pãezinhos de queijo saem dos
@@ -12,7 +13,7 @@ type Pedaco = { x: number; y: number; vx: number; vy: number; giro: number; vgir
  * ninguém precisa esperar acabar. É canvas 2D, e não WebGPU, porque o aparelho
  * do totem pode ser simples: são 110 desenhos por quadro, por menos de 3 s.
  */
-export function Festa({ economia, aoFim }: { economia: number; aoFim: () => void }) {
+export function Festa({ tema, economia, aoFim }: { tema: Tema; economia: number; aoFim: () => void }) {
   const tela = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -21,6 +22,8 @@ export function Festa({ economia, aoFim }: { economia: number; aoFim: () => void
     if (!c || !ctx || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return () => clearTimeout(fim);
 
     const L = (c.width = c.clientWidth), A = (c.height = c.clientHeight), u = Math.min(L, A) / 1080;
+    // Na época, parte do papel picado vira o enfeite dela (bandeirinha, estrela, flor).
+    const enfeites = tema.varal.map((f) => FORMAS[f].map(([d, tom]) => [new Path2D(d), TONS[tom] ?? tom] as const));
     const pedacos = Array.from({ length: 110 }, (_, i): Pedaco => {
       const esquerda = i % 2 === 0;
       // Sobe até perto do topo em qualquer tamanho de tela.
@@ -29,7 +32,7 @@ export function Festa({ economia, aoFim }: { economia: number; aoFim: () => void
       return {
         x: esquerda ? 0 : L, y: A * 0.88, vx: -Math.sin(angulo) * forca, vy: -Math.cos(angulo) * forca,
         giro: Math.random() * 6, vgiro: (Math.random() - 0.5) * 14, tam: (16 + Math.random() * 16) * u + 4,
-        cor: CORES[i % CORES.length], pao: i % 7 === 0, fase: Math.random() * 6,
+        cor: tema.festa[i % tema.festa.length], pao: i % 7 === 0, enfeite: enfeites.length > 0 && i % 3 === 0, fase: Math.random() * 6,
       };
     });
 
@@ -58,6 +61,11 @@ export function Festa({ economia, aoFim }: { economia: number; aoFim: () => void
           ctx.fillStyle = "#f8d78a"; ctx.beginPath(); ctx.ellipse(-r * 0.18, -r * 0.2, r * 0.66, r * 0.48, 0, 0, 7); ctx.fill();
           ctx.fillStyle = "#c47a22";
           for (const [x, y] of [[0.35, 0.2], [-0.3, 0.38], [0.12, -0.42]]) { ctx.beginPath(); ctx.arc(x * r, y * r, r * 0.09, 0, 7); ctx.fill(); }
+        } else if (p.enfeite) {
+          const e = p.tam / 17;
+          ctx.scale(e, e);
+          ctx.translate(-20, -20);
+          for (const [d, tom] of enfeites[Math.floor(p.fase) % enfeites.length]) { ctx.fillStyle = tom === "cor" ? p.cor : tom; ctx.fill(d); }
         } else {
           // Achatar no eixo faz o papel parecer virar no ar.
           ctx.scale(1, Math.cos(t / 130 + p.fase));
@@ -70,7 +78,7 @@ export function Festa({ economia, aoFim }: { economia: number; aoFim: () => void
     };
     quadro = requestAnimationFrame(desenha);
     return () => { clearTimeout(fim); cancelAnimationFrame(quadro); };
-  }, [aoFim]);
+  }, [aoFim, tema]);
 
   return (
     <div className="festa" aria-hidden="true">

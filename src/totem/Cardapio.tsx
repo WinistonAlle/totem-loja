@@ -4,19 +4,21 @@ import { CATEGORIAS, destaques, type Aviso, type Catalogo } from "../dominio/cat
 import { buscarFamilias, familiasCitadas, precoInicial, rotuloOpcao, type Familia, type Opcao } from "../dominio/familias";
 import { reais } from "../dominio/preco";
 import type { Sacola, Soma } from "../dominio/sacola";
+import type { Tema } from "../dominio/temas";
 import logo from "../imagens/logo.webp";
 import { Faixa, type Modo } from "./Atacado";
 import { Banners } from "./Banners";
+import { Varal } from "./Enfeites";
 import { Foto } from "./pecas";
 import { Teclado } from "./Teclado";
 
 type Props = {
-  catalogo: Catalogo; potes: Familia[]; sacola: Sacola; soma: Soma; modo: Modo; aoTrocarModo: () => void;
+  tema: Tema; catalogo: Catalogo; potes: Familia[]; sacola: Sacola; soma: Soma; modo: Modo; aoTrocarModo: () => void;
   aoAbrir: (f: Familia) => void; aoMudar: (o: Opcao, q: number) => void;
   aoVerSacola: () => void; aoCancelar: () => void;
 };
 
-export function Cardapio({ catalogo, potes, sacola, soma, modo, aoTrocarModo, aoAbrir, aoMudar, aoVerSacola, aoCancelar }: Props) {
+export function Cardapio({ tema, catalogo, potes, sacola, soma, modo, aoTrocarModo, aoAbrir, aoMudar, aoVerSacola, aoCancelar }: Props) {
   const [categoria, setCategoria] = useState(0);
   const [busca, setBusca] = useState<string | null>(null);
   const [promocao, setPromocao] = useState<{ nome: string; familias: Familia[] } | null>(null);
@@ -97,6 +99,7 @@ export function Cardapio({ catalogo, potes, sacola, soma, modo, aoTrocarModo, ao
       </nav>
 
       <section className="vitrine">
+        <Varal tema={tema} />
         <header className="topo">
           {busca === null ? (
             <>
