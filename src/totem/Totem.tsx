@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { carregarCatalogo, type Catalogo } from "../dominio/catalogo";
 import type { Familia, Opcao } from "../dominio/familias";
+import { fotoLeve } from "../dominio/foto";
 import { enviarPedido } from "../dominio/pedido";
 import { ajustarAoCatalogo, definirQuantidade, linhasDaSacola, somar, type Sacola } from "../dominio/sacola";
 import { mensagemDe } from "../lib/supabase";
@@ -57,6 +58,17 @@ export default function Totem() {
     const t = setInterval(recarregar, catalogo && !semConexao ? RECARREGAR_CATALOGO_MS : 10_000);
     return () => clearInterval(t);
   }, [tela, catalogo, semConexao, recarregar]);
+
+  // Baixa as fotos enquanto a tela de início espera: o cardápio abre já pronto.
+  const fotos = useRef(new Map<string, HTMLImageElement>());
+  useEffect(() => {
+    for (const url of [...(catalogo?.avisos ?? []).map((a) => a.image_url), ...(catalogo?.familias ?? []).map((f) => fotoLeve(f.foto))]) {
+      if (!url || fotos.current.has(url)) continue;
+      const img = new Image();
+      img.src = url;
+      fotos.current.set(url, img);
+    }
+  }, [catalogo]);
 
   const familias = useMemo(() => catalogo?.familias ?? [], [catalogo]);
   const linhas = useMemo(() => linhasDaSacola(sacola, familias), [sacola, familias]);
