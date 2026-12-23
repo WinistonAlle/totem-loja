@@ -85,10 +85,10 @@ const testes = Object.entries(TELAS).map(([nome, tela]) => [`compra completa, ${
   };
   await botao(pg, "Começar meu pedido").and(pg.locator(":enabled")).waitFor();
   await foto("inicio");
-  const [t, c] = await Promise.all([".inicio-titulo", ".inicio-cesta"].map((s) => pg.locator(s).boundingBox()));
+  const [t, c] = await Promise.all([".inicio-titulo", ".inicio-palco"].map((s) => pg.locator(s).boundingBox()));
   const sobra = Math.min(t.y + t.height, c.y + c.height) - Math.max(t.y, c.y);
   const lado = Math.min(t.x + t.width, c.x + c.width) - Math.max(t.x, c.x);
-  exigir(sobra <= t.height * 0.08 || lado <= t.width * 0.08, `${nome}: a cesta cobre o título`);
+  exigir(sobra <= t.height * 0.08 || lado <= t.width * 0.08, `${nome}: a foto cobre o título`);
   await botao(pg, "Começar meu pedido").click();
   await foto("destaques");
   await botao(pg, "Pão de queijo", true).click();
