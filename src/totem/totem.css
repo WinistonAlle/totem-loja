@@ -250,6 +250,12 @@
 .fechar-atacado:active { background: var(--amarelo-claro) !important; }
 @keyframes enche { from { transform: scaleX(0); } }
 
+/* Chegou no atacado ------------------------------------------------------ */
+.festa { position: absolute; inset: 0; z-index: 15; pointer-events: none; display: grid; place-items: center; overflow: hidden; }
+.festa canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.totem .festa-carimbo { position: relative; display: grid; justify-items: center; gap: 0.5rem; max-width: 90%; padding: 2.4rem 3.6rem 2.6rem; border-radius: 50%; background: var(--amarelo); border: 0.6rem solid var(--vermelho); box-shadow: 0 0 0 0.5rem var(--amarelo), 0 1.2rem 3rem rgb(59 11 7 / 0.35); text-align: center; font-size: 1.7rem; font-weight: 700; animation: carimbo 480ms var(--mola) both, some 320ms 2300ms ease-in forwards; }
+.festa-carimbo strong { font-size: 4rem; font-weight: 900; line-height: 0.95; letter-spacing: -0.045em; color: var(--vermelho); }
+
 /* Senha ----------------------------------------------------------------- */
 .senha { background: var(--vermelho); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem !important; gap: 1.2rem; }
 .senha-nome { font-size: 2.4rem; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
@@ -303,6 +309,7 @@
   .botao { padding: 0 1.1rem !important; font-size: 1.15rem !important; min-height: 3.6rem; border-radius: 1.1rem; }
   .barra { padding: 0.8rem; gap: 0.6rem; } .barra-sacola { min-height: 3.8rem; } .barra-sacola strong { font-size: 1.25rem; }
   .folha-corpo { padding: 1.2rem 1.2rem 0.6rem; } .folha-corpo h2 { font-size: 1.9rem; }
+  .totem .festa-carimbo { padding: 1.8rem 2rem 2rem; font-size: 1.2rem; } .festa-carimbo strong { font-size: 2.2rem; }
   .escolha { padding: 1rem !important; gap: 0.9rem; } .escolha h1 { font-size: 2.3rem; } .escolha header { gap: 0.9rem; padding: 0.2rem; }
   .modo { border-radius: 1.7rem; } .modo-texto { padding: 1rem 1.2rem 1.2rem; gap: 0.5rem; font-size: 1.15rem; } .modo-texto > strong { font-size: 3rem; }
   .faixa { padding: 0.7rem 0.9rem 0; font-size: 1.05rem; gap: 0.5rem 0.7rem; } .faixa p { min-height: 2.8rem; } .faixa-troca { font-size: 1rem !important; padding: 0 0.9rem !important; } .regua { height: 0.9rem; }
@@ -337,10 +344,12 @@
 @keyframes folha { from { transform: translateY(30%); opacity: 0; } }
 @keyframes pula { from { transform: scale(0.86); } }
 @keyframes carimbo { from { transform: scale(1.5) rotate(-7deg); opacity: 0; } }
+@keyframes some { to { transform: scale(0.8); opacity: 0; } }
 @keyframes respira { 50% { transform: scale(1.045); } }
 @keyframes pisca { 50% { opacity: 0; } }
 @keyframes encolhe { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) {
   .totem *, .totem { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition: none !important; }
+  .totem .festa-carimbo { animation: none !important; }
   .senha .botao i { animation: none !important; }
 }

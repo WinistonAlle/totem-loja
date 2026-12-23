@@ -164,10 +164,17 @@ testes.push(
     await pg.locator(".cartao-abrir", { hasText: "Coxinha" }).first().click();
     await botao(pg, "Levar 20 e pagar atacado").click();
     await botao(pg, /^Adicionar R\$\s304,00/).click();
-    await pg.getByText("Você economiza R$ 99,00").waitFor();
+    await pg.locator(".festa").waitFor();
+    // A comemoração não pode segurar o cliente: o botão tem que responder com ela na tela.
+    await pg.locator(".faixa", { hasText: "Você economiza R$ 99,00" }).waitFor();
     await botao(pg, /Ver sacola/).click();
     await botao(pg, "Diminuir").click();
     await pg.getByText("Faltam 500 g").waitFor();
+    await pg.locator(".festa").waitFor({ state: "detached" });
+    await botao(pg, "Aumentar").click();
+    await pg.getByText("Preço de atacado liberado").waitFor();
+    exigir(!(await pg.locator(".festa").count()), "a festa repetiu no mesmo pedido");
+    await botao(pg, "Diminuir").click();
     await botao(pg, "Continuar").click();
     await pg.getByText("nome").first().waitFor();
     exigir(await botao(pg, "Confirmar pedido").count(), "varejo travou no aviso de atacado");

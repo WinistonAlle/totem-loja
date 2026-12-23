@@ -9,6 +9,7 @@ import { registrar } from "../lib/eventos";
 import { ligarArrasto } from "./arrastar";
 import { Escolha, type Modo } from "./Atacado";
 import { Cardapio } from "./Cardapio";
+import { Festa } from "./Festa";
 import { Inatividade } from "./Inatividade";
 import { Inicio } from "./Inicio";
 import { Nome } from "./Nome";
@@ -32,6 +33,8 @@ export default function Totem() {
   const [enviando, setEnviando] = useState(false);
   const [recado, setRecado] = useState<{ titulo: string; texto: string } | null>(null);
   const [recibo, setRecibo] = useState<{ senha: number; total: number } | null>(null);
+  // Uma festa por pedido: tirar e pôr o mesmo pacote não repete.
+  const [festa, setFesta] = useState<"antes" | "agora" | "depois">("antes");
   const requestId = useRef(crypto.randomUUID());
   const enviandoRef = useRef(false);
 
@@ -78,6 +81,9 @@ export default function Totem() {
   const linhas = useMemo(() => linhasDaSacola(sacola, familias), [sacola, familias]);
   const soma = useMemo(() => somar(linhas), [linhas]);
 
+  useEffect(() => { if (soma.atacado) setFesta((f) => (f === "antes" ? "agora" : f)); }, [soma.atacado]);
+  const acabarFesta = useCallback(() => setFesta("depois"), []);
+
   // Outro conteúdo é outro pedido; o mesmo conteúdo reenviado não duplica.
   useEffect(() => { requestId.current = crypto.randomUUID(); }, [sacola, nome]);
 
@@ -93,6 +99,7 @@ export default function Totem() {
     setAberta(null);
     setRecado(null);
     setRecibo(null);
+    setFesta("antes");
     void recarregar();
   }, [recarregar]);
 
@@ -161,6 +168,7 @@ export default function Totem() {
           aoAdicionar={(opcao, quantidade) => { mudar(opcao, (sacola[opcao.produto.id] ?? 0) + quantidade); setAberta(null); }}
         />
       )}
+      {festa === "agora" && <Festa economia={soma.economia} aoFim={acabarFesta} />}
       {recado && (
         <div className="veu centro" role="alertdialog" aria-modal="true" aria-labelledby="recado-titulo">
           <div className="caixa">
