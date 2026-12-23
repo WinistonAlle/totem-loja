@@ -137,7 +137,7 @@ async function ateConfirmar(pg) {
 testes.push(
   ["rola com a roda e arrastando com o mouse, sem abrir produto; banner passa", async () => {
     const { pg, fechar } = await abrir(TELAS["totem em pé"], ok, { contexto: { hasTouch: false } });
-    await pg.route("**/rest/v1/notices**", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([1, 2].map((n) => ({ id: `${n}`, title: `Banner ${n}`, image_url: "/pwa-512x512.png" }))) }));
+    await pg.route("**/rest/v1/notices**", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([1, 2].map((n) => ({ id: `${n}`, title: `Banner ${n}`, body: n === 1 ? "Coxinha com Requeijão" : "Alho em creme", image_url: "/pwa-512x512.png" }))) }));
     await pg.reload();
     await botao(pg, "Começar meu pedido").click();
     const topo = () => pg.locator(".lista").evaluate((e) => e.scrollTop);
@@ -146,6 +146,15 @@ testes.push(
     await pg.mouse.move(b.x + b.width * 0.8, y); await pg.mouse.down();
     await pg.mouse.move(b.x + b.width * 0.3, y, { steps: 8 }); await pg.mouse.up();
     await pg.locator('[aria-label="Promoção 2 de 2"][aria-current="true"]').waitFor();
+    exigir(!(await pg.locator(".folha").count()), "arrastar o banner abriu o produto");
+    await pg.waitForTimeout(600);
+    await botao(pg, "Banner 2").click();
+    await pg.getByRole("heading", { name: "Banner 2" }).waitFor();
+    exigir((await pg.locator(".cartao").count()) === (await pg.locator(".cartao-nome", { hasText: "Alho" }).count()), "o banner trouxe produto errado");
+    await botao(pg, "Destaques", true).click();
+    await botao(pg, "Banner 1").click();
+    await pg.locator(".folha h2", { hasText: "Coxinha com Requeijão" }).waitFor();
+    await botao(pg, "Fechar", true).click();
     await pg.mouse.move(700, 1500); await pg.mouse.down();
     await pg.mouse.move(700, 900, { steps: 10 }); await pg.mouse.up();
     const arrastou = await topo();

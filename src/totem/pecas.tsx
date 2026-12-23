@@ -3,9 +3,9 @@ import { useState } from "react";
 import { fotoLeve } from "../dominio/foto";
 import logo from "../imagens/logo.webp";
 
-export function Foto({ url, className = "" }: { url: string | null; className?: string }) {
+export function Foto({ url, className = "", grande = false }: { url: string | null; className?: string; grande?: boolean }) {
   const [quebrou, setQuebrou] = useState(false);
-  const src = fotoLeve(url);
+  const src = fotoLeve(url, grande);
   return src && !quebrou
     ? <img className={`foto ${className}`} src={src} alt="" decoding="async" draggable={false} onError={() => setQuebrou(true)} />
     : <span className={`foto sem-foto ${className}`}><img src={logo} alt="" /></span>;

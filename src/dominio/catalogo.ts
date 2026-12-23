@@ -1,7 +1,7 @@
 import { mensagemDe, supabase } from "../lib/supabase";
 import { agruparFamilias, maximoVendavel, type Familia, type Produto } from "./familias";
 
-export type Aviso = { id: string; title: string; image_url: string };
+export type Aviso = { id: string; title: string; body: string | null; image_url: string };
 export type Catalogo = { familias: Familia[]; avisos: Aviso[]; carregadoEm: number };
 
 /** Ordem e nome das categorias na tela. A 7 se chama "Kits e Combos" no banco, mas só tem alho em creme. */
@@ -25,7 +25,7 @@ export async function carregarCatalogo(): Promise<Catalogo> {
   const [produtos, pesos, avisos] = await Promise.all([
     supabase.from("products").select(COLUNAS).eq("active", true).eq("in_stock", true).gt("estoque_cigam", 0).abortSignal(limite),
     supabase.from("weight").select("product_id, weight").abortSignal(limite),
-    supabase.from("notices").select("id, title, image_url").eq("is_published", true).order("created_at", { ascending: false }).abortSignal(limite),
+    supabase.from("notices").select("id, title, body, image_url").eq("is_published", true).order("created_at", { ascending: false }).abortSignal(limite),
   ]);
   // Sem os pesos o preço sairia errado; sem os avisos só falta a vitrine.
   if (produtos.error) throw new Error(mensagemDe(produtos.error));

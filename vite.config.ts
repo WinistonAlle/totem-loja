@@ -33,8 +33,12 @@ export default defineConfig({
         navigateFallback: "/index.html",
         // As fotos leves vão junto: o cardápio abre inteiro mesmo com a rede ruim.
         globPatterns: ["**/*.{js,css,html,woff2,webp,ico}"],
-        globIgnores: ["**/Admin-*"],
+        globIgnores: ["**/Admin-*", "fotos/*-g.webp"],
         runtimeCaching: [{
+          urlPattern: /\/fotos\/.*-g\.webp$/,
+          handler: "CacheFirst",
+          options: { cacheName: "fotos-grandes", expiration: { maxEntries: 200, maxAgeSeconds: 30 * 86400 }, cacheableResponse: { statuses: [200] } },
+        }, {
           urlPattern: /\/storage\/v1\/object\/public\//,
           handler: "CacheFirst",
           options: { cacheName: "fotos-do-banco", expiration: { maxEntries: 60, maxAgeSeconds: 30 * 86400 }, cacheableResponse: { statuses: [0, 200] } },

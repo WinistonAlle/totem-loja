@@ -199,3 +199,19 @@ export function buscarFamilias(familias: Familia[], termo: string): Familia[] {
     return palavras.every((p) => alvo.includes(p));
   });
 }
+
+/**
+ * Produtos de que um texto fala, pelo nome: "Pão Pizza e Hamburgão" acha os
+ * dois. Só o nome mais completo vale ("Coxinha com Catupiry" não traz também a
+ * "Coxinha"). Sem produto, vale a categoria: "Alho em creme" traz todos os potes.
+ */
+export function familiasCitadas(texto: string, familias: Familia[], categorias: Array<{ id: number; nome: string }>): Familia[] {
+  const limpo = (s: string) => ` ${semAcento(s).replace(/\(.*?\)/g, " ").replace(/[^a-z0-9]+/g, " ").trim()} `;
+  const alvo = limpo(texto);
+  const citadas = familias.filter((f) => alvo.includes(limpo(f.nome)));
+  if (citadas.length) {
+    return citadas.filter((f) => !citadas.some((g) => limpo(g.nome).length > limpo(f.nome).length && limpo(g.nome).includes(limpo(f.nome))));
+  }
+  const ids = categorias.filter((c) => alvo.includes(limpo(c.nome))).map((c) => c.id);
+  return familias.filter((f) => ids.includes(f.categoria));
+}

@@ -1,7 +1,7 @@
 import { Accessibility, Plus, Search, ShoppingBag, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CATEGORIAS, destaques, type Catalogo } from "../dominio/catalogo";
-import { buscarFamilias, precoInicial, type Familia, type Opcao } from "../dominio/familias";
+import { CATEGORIAS, destaques, type Aviso, type Catalogo } from "../dominio/catalogo";
+import { buscarFamilias, familiasCitadas, precoInicial, rotuloOpcao, type Familia, type Opcao } from "../dominio/familias";
 import { reais } from "../dominio/preco";
 import type { Sacola } from "../dominio/sacola";
 import logo from "../imagens/logo.webp";
@@ -18,6 +18,7 @@ type Props = {
 export function Cardapio({ catalogo, sacola, soma, alcance, aoAlternarAlcance, aoAbrir, aoMudar, aoVerSacola, aoCancelar }: Props) {
   const [categoria, setCategoria] = useState(0);
   const [busca, setBusca] = useState<string | null>(null);
+  const [promocao, setPromocao] = useState<{ nome: string; familias: Familia[] } | null>(null);
   const [confirmaSaida, setConfirmaSaida] = useState(false);
   const lista = useRef<HTMLDivElement>(null);
 
@@ -25,15 +26,25 @@ export function Cardapio({ catalogo, sacola, soma, alcance, aoAlternarAlcance, a
     const comItens = CATEGORIAS.map((c) => ({ ...c, familias: catalogo.familias.filter((f) => f.categoria === c.id) })).filter((c) => c.familias.length);
     return [{ id: 0, nome: "Destaques", familias: destaques(catalogo.familias) }, ...comItens];
   }, [catalogo]);
-  const atual = abas.find((a) => a.id === categoria) ?? abas[0];
+  const atual = promocao ? { id: -1, ...promocao } : abas.find((a) => a.id === categoria) ?? abas[0];
 
-  useEffect(() => { lista.current?.scrollTo({ top: 0 }); }, [categoria, busca]);
+  /** Um produto abre direto; vários viram uma lista só deles; banner sem produto não é botão. */
+  const abrirAviso = useMemo(() => {
+    const citadas = new Map(catalogo.avisos.map((a) => [a.id, familiasCitadas(`${a.title}. ${a.body ?? ""}`, catalogo.familias, CATEGORIAS)]));
+    return (a: Aviso) => {
+      const familias = citadas.get(a.id) ?? [];
+      if (!familias.length) return null;
+      return () => (familias.length === 1 ? aoAbrir(familias[0]) : setPromocao({ nome: a.title, familias }));
+    };
+  }, [catalogo, aoAbrir]);
+
+  useEffect(() => { lista.current?.scrollTo({ top: 0 }); }, [categoria, busca, promocao]);
 
   const achados = busca !== null ? buscarFamilias(catalogo.familias, busca) : [];
   const secoes = useMemo(() => {
     const m = new Map<string, Familia[]>();
     for (const f of atual.familias) {
-      const s = atual.id === 0 ? "" : f.secao;
+      const s = atual.id <= 0 ? "" : f.secao;
       m.set(s, [...(m.get(s) ?? []), f]);
     }
     return [...m];
@@ -51,7 +62,7 @@ export function Cardapio({ catalogo, sacola, soma, alcance, aoAlternarAlcance, a
             {f.lancamento && <span className="fita">Novidade</span>}
           </span>
           <span className="cartao-nome">{nome}</span>
-          <span className="cartao-info">{unica ? `Pacote de ${unica.pacote}` : `${f.opcoes.length} opções de pacote`}</span>
+          <span className="cartao-info">{unica ? rotuloOpcao({ ...unica, tamanho: unica.tamanho === "Pote" ? "Pote" : "" }) : `${f.opcoes.length} opções de pacote`}</span>
           <span className="cartao-preco">{!unica && <small>a partir de</small>}{reais(precoInicial(f))}</span>
         </button>
         <button
@@ -71,7 +82,7 @@ export function Cardapio({ catalogo, sacola, soma, alcance, aoAlternarAlcance, a
         <img className="trilho-logo" src={logo} alt="Gostinho Mineiro" />
         <div className="trilho-lista">
           {abas.map((a) => (
-            <button key={a.id} className="aba" aria-current={busca === null && a.id === atual.id} onClick={() => { setBusca(null); setCategoria(a.id); }}>
+            <button key={a.id} className="aba" aria-current={busca === null && a.id === atual.id} onClick={() => { setBusca(null); setPromocao(null); setCategoria(a.id); }}>
               <Foto url={(a.id === 0 && a.familias[1] ? a.familias[1] : a.familias[0])?.foto ?? null} />
               <span>{a.nome}</span>
             </button>
@@ -105,12 +116,12 @@ export function Cardapio({ catalogo, sacola, soma, alcance, aoAlternarAlcance, a
           ) : (
             <>
               {atual.id === 0 && catalogo.avisos.length > 0 && (
-                <Banners avisos={catalogo.avisos} />
+                <Banners avisos={catalogo.avisos} aoTocar={abrirAviso} />
               )}
               {secoes.map(([secao, familias]) => (
                 <div key={secao}>
                   {secao && <h2 className="secao">{secao}</h2>}
-                  <ul className="grade">{familias.map((f) => cartao(f, atual.id === 0))}</ul>
+                  <ul className="grade">{familias.map((f) => cartao(f, atual.id <= 0))}</ul>
                 </div>
               ))}
             </>

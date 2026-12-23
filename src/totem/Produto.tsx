@@ -31,7 +31,7 @@ export function Produto({ familia, sacola, aoFechar, aoAdicionar }: {
     <div className="veu" role="dialog" aria-modal="true" aria-labelledby="produto-nome" onClick={(e) => e.target === e.currentTarget && aoFechar()}>
       <div className="folha">
         <button className="redondo folha-fechar" aria-label="Fechar" autoFocus onClick={aoFechar}><X /></button>
-        <Foto className="folha-foto" url={opcao.produto.image_path ?? familia.foto} key={opcao.produto.image_path} />
+        <Foto grande className="folha-foto" url={opcao.produto.image_path ?? familia.foto} key={opcao.produto.image_path} />
         <div className="folha-corpo">
           <h2 id="produto-nome">{familia.nomeCompleto}</h2>
           {familia.descricao && <p className="folha-descricao">{familia.descricao}</p>}
@@ -46,7 +46,7 @@ export function Produto({ familia, sacola, aoFechar, aoAdicionar }: {
           )}
 
           <fieldset>
-            <legend>{tamanhos.length === 1 && /^\d/.test(tamanhos[0]) ? `Pacote, com unidades de ${tamanhos[0]}` : "Pacote"}</legend>
+            <legend>{tamanhos.length === 1 && /^\d/.test(tamanhos[0]) ? `Pacote, com unidades de ${tamanhos[0]}` : opcao.tamanho === "Pote" ? "Pote" : "Pacote"}</legend>
             <div className="escolhas">
               {doTamanho.map((o) => (
                 <button key={o.produto.id} aria-pressed={o === opcao} onClick={() => { setOpcao(o); setQuantidade(1); }}>

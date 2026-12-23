@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { agruparFamilias, buscarFamilias, separarNome, type Produto } from "./familias";
+import { agruparFamilias, buscarFamilias, familiasCitadas, separarNome, type Produto } from "./familias";
 import { ofertaAtacado, precoUnitario } from "./preco";
 
 const produtos: Produto[] = JSON.parse(readFileSync("supabase/testes/catalogo.json", "utf8"));
@@ -47,6 +47,24 @@ describe("famílias do catálogo real", () => {
     const pq = familias.filter((f) => f.categoria === 1);
     expect(pq.length).toBeLessThan(20);
     expect(pq.find((f) => f.nome === "Pão de Queijo Premium")!.opcoes.length).toBeGreaterThan(5);
+  });
+});
+
+describe("produtos citados no banner", () => {
+  const p = (name: string, category_id: number) => ({ id: name, name, category_id, is_package: true, weight: 1, price_cpf_varejo: 1, price_cpf_atacado: 1, image_path: null, description: null, display_order: 1, featured: false, is_launch: false, estoque_cigam: 9, cigam_unit: "PCT" }) as Produto;
+  const familias = agruparFamilias([
+    p("Pão Pizza Assado G – Pacote com 10 unidades", 2), p("Mini Pão Pizza Assado – Pacote com 50 unidades", 2), p("Hamburgão – Pacote com 10 unidades", 2),
+    p("Salgado Festa Coxinha – Pacote com 50 unidades", 3), p("Salgado Festa Coxinha com Catupiry – Pacote com 50 unidades", 3),
+    p("Alho Em Creme Tradicional OMG Pote – 200g", 7), p("Alho Em Creme com Cebola OMG Pote – 200g", 7),
+  ]);
+  const citadas = (t: string) => familiasCitadas(t, familias, [{ id: 7, nome: "Alho em creme" }, { id: 2, nome: "Assados" }]).map((f) => f.nome).sort();
+  it("acha pelo nome, sem trazer parecidos", () => {
+    expect(citadas("Conheça nossos novos produtos. Pão Pizza e Hamburgão.")).toEqual(["Hamburgão", "Pão Pizza (grande)"]);
+    expect(citadas("Coxinha com catupiry em dobro")).toEqual(["Coxinha com Catupiry"]);
+  });
+  it("sem produto, usa a categoria; sem nada, fica vazio", () => {
+    expect(citadas("Oh My Garlic! Alho em Creme.")).toHaveLength(2);
+    expect(citadas("Boas festas")).toEqual([]);
   });
 });
 

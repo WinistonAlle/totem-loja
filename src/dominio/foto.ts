@@ -9,8 +9,8 @@ function chave(url: string): string {
   return h.toString(36);
 }
 
-export function fotoLeve(url: string | null): string | null {
+export function fotoLeve(url: string | null, grande = false): string | null {
   if (!url) return null;
   const k = chave(url);
-  return disponiveis.has(k) ? `/fotos/${k}.webp` : url;
+  return disponiveis.has(k) ? `/fotos/${k}${grande ? "-g" : ""}.webp` : url;
 }
