@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { agruparFamilias, buscarFamilias, familiasCitadas, separarNome, type Produto } from "./familias";
-import { ofertaAtacado, precoUnitario } from "./preco";
+import { gramasAtacado, precoUnitario } from "./preco";
+import { linhasDaSacola, somar } from "./sacola";
 
 const produtos: Produto[] = JSON.parse(readFileSync("supabase/testes/catalogo.json", "utf8"));
 const familias = agruparFamilias(produtos);
@@ -70,23 +71,29 @@ describe("produtos citados no banner", () => {
 
 describe("preço", () => {
   const p = (extra: Partial<Produto>) =>
-    ({ category_id: 1, is_package: false, weight: 5, price_cpf_varejo: 25.3, price_cpf_atacado: 15.3, ...extra }) as Produto;
+    ({ id: "x", name: "Pão de Queijo Premium 30g – Pacote 5kg", category_id: 1, is_package: false, weight: 5, price_cpf_varejo: 25.3, price_cpf_atacado: 15.3, estoque_cigam: 9999, cigam_unit: "PCT", display_order: 1, ...extra }) as Produto;
+  const kibe = p({ id: "k", name: "Salgado Festa Kibe – Pacote com 50 unidades", category_id: 3, is_package: true, weight: 1, price_cpf_varejo: 20.15, price_cpf_atacado: 15.2 });
+  const grande = p({ id: "g", name: "Hamburgão – Pacote com 10 unidades", category_id: 2, is_package: true, weight: 1, price_cpf_varejo: 56.65, price_cpf_atacado: 46 });
+  const soma = (s: Record<string, number>) => somar(linhasDaSacola(s, agruparFamilias([p({}), kibe, grande])));
 
-  it("multiplica o kg pelo peso e vira atacado aos 10 kg", () => {
-    expect(precoUnitario(p({}), 1)).toBe(12650);
-    expect(precoUnitario(p({}), 2)).toBe(7650);
-    expect(ofertaAtacado(p({}))).toEqual({ apartirDe: 2, preco: 7650 });
-  });
-  it("salgado vira atacado por contagem", () => {
-    const s = p({ category_id: 3, is_package: true, weight: 3, price_cpf_varejo: 87, price_cpf_atacado: 65.4 });
-    expect(precoUnitario(s, 9)).toBe(8700);
-    expect(precoUnitario(s, 10)).toBe(6540);
+  it("multiplica o kg pelo peso", () => {
+    expect(precoUnitario(p({}), false)).toBe(12650);
+    expect(precoUnitario(p({}), true)).toBe(7650);
   });
   it("meio centavo arredonda para cima, como no banco", () => {
-    expect(precoUnitario(p({ weight: 3.5, price_cpf_varejo: 14.25 }), 1)).toBe(4988);
+    expect(precoUnitario(p({ weight: 3.5, price_cpf_varejo: 14.25 }), false)).toBe(4988);
   });
-  it("não promete desconto que não existe", () => {
-    expect(ofertaAtacado(p({ is_package: true, weight: 1, price_cpf_varejo: 32, price_cpf_atacado: 32 }))).toBeNull();
+  it("atacado sem preço ou mais caro não prejudica ninguém", () => {
+    expect(precoUnitario(p({ price_cpf_atacado: 0 }), true)).toBe(12650);
+    expect(precoUnitario(p({ price_cpf_atacado: 99 }), true)).toBe(12650);
+  });
+  it("pacote de 50 vale meio quilo e o de 10 grandes vale 2 kg", () => {
+    expect([p({}), kibe, grande].map(gramasAtacado)).toEqual([5000, 500, 2000]);
+  });
+  it("o pedido inteiro vira atacado aos 10 kg, misturando", () => {
+    expect(soma({ k: 19 })).toMatchObject({ atacado: false, gramas: 9500, total: 19 * 2015, economia: 0, aEconomizar: 19 * 495 });
+    expect(soma({ k: 20 })).toMatchObject({ atacado: true, total: 20 * 1520, economia: 20 * 495, aEconomizar: 0 });
+    expect(soma({ x: 1, g: 2, k: 2 })).toMatchObject({ atacado: true, total: 7650 + 2 * 4600 + 2 * 1520 });
   });
 });
 

@@ -4,45 +4,43 @@
  * duas divergirem o pedido é recusado. supabase/testes compara as duas com o
  * catálogo inteiro.
  *
- * Regras confirmadas com o dono em 04/09/2026:
  *  - as colunas price_cpf_* são por kg quando o item não é "pacote", então
  *    multiplicam pelo peso;
- *  - cada item vira atacado sozinho, pela própria quantidade: salgados
- *    (categorias 2 e 3) aos 10 pacotes, o resto aos 10 kg.
+ *  - o PEDIDO vira atacado aos 10 kg, misturando produtos, e aí todos os itens
+ *    baixam. É o que o caixa já pratica: em 2.487 vendas do PDV (set a
+ *    dez/2026), 99% das que passam de 10 kg saíram no atacado e 0,7% das de
+ *    varejo passam disso. Pacote de 50 salgados conta meio quilo (a virada
+ *    deles é em 20 pacotes) e pacote de 10 grandes conta 2 kg (vira em 5).
  */
 export type Precificavel = {
-  category_id: number | null;
+  name: string;
   is_package: boolean;
   weight: number;
   price_cpf_varejo: number;
   price_cpf_atacado: number;
 };
 
-const CATEGORIAS_POR_CONTAGEM = [2, 3];
-const PACOTES_ATACADO = 10;
-const GRAMAS_ATACADO = 10_000;
+export const META_GRAMAS = 10_000;
 
 const gramas = (p: Precificavel) => Math.round(p.weight * 1000);
-const porContagem = (p: Precificavel) => CATEGORIAS_POR_CONTAGEM.includes(Number(p.category_id));
 
-export function ehAtacado(p: Precificavel, quantidade: number): boolean {
-  return porContagem(p) ? quantidade >= PACOTES_ATACADO : gramas(p) * quantidade >= GRAMAS_ATACADO;
+/** Quanto um pacote soma para o atacado. */
+export function gramasAtacado(p: Precificavel): number {
+  if (/\b50 ?un/i.test(p.name)) return 500;
+  if (/\b10 ?un/i.test(p.name)) return 2000;
+  return gramas(p);
 }
 
-/** Quanto custa cada pacote quando se leva `quantidade` deste item. */
-export function precoUnitario(p: Precificavel, quantidade: number): number {
-  const centavos = Math.round((ehAtacado(p, quantidade) ? p.price_cpf_atacado : p.price_cpf_varejo) * 100);
+/** Quanto custa cada pacote, no varejo ou no atacado. Atacado nunca sai mais caro. */
+export function precoUnitario(p: Precificavel, atacado: boolean): number {
+  const vale = atacado && p.price_cpf_atacado > 0 ? Math.min(p.price_cpf_atacado, p.price_cpf_varejo) : p.price_cpf_varejo;
+  const centavos = Math.round(vale * 100);
   // Conta em inteiros para o meio centavo arredondar igual ao numeric do Postgres.
   return p.is_package || gramas(p) <= 1000 ? centavos : Math.round((centavos * gramas(p)) / 1000);
 }
 
-/** A partir de quantos pacotes o preço baixa, ou null se nunca baixa. */
-export function ofertaAtacado(p: Precificavel): { apartirDe: number; preco: number } | null {
-  const apartirDe = porContagem(p) ? PACOTES_ATACADO : gramas(p) > 0 ? Math.ceil(GRAMAS_ATACADO / gramas(p)) : 0;
-  if (apartirDe < 2) return null;
-  const preco = precoUnitario(p, apartirDe);
-  return preco > 0 && preco < precoUnitario(p, 1) ? { apartirDe, preco } : null;
-}
-
 export const reais = (centavos: number) =>
   (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+export const quilos = (g: number) =>
+  g > 0 && g < 1000 ? `${g} g` : `${(g / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg`;

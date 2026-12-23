@@ -28,6 +28,7 @@ type OrderRow = {
   id: string;
   order_number: string;
   senha?: number | null;
+  atacado?: boolean | null;
   customer_name: string | null;
   customer_document: string | null;
   order_items: ItemRow[];
@@ -38,7 +39,7 @@ export type PedidoTotemPayload = {
   totem_order_number: string;
   customer_name: string;
   customer_phone: null;
-  price_table: "002";
+  price_table: string;
   cigam_cliente_codigo: null;
   observacao: null;
   items_json: Array<{
@@ -52,10 +53,12 @@ export type PedidoTotemPayload = {
 };
 
 /**
- * priceTable fixo em "002" (varejo/consumidor): o totem só vende no varejo
- * hoje — se um dia vender atacado, decidir aqui teria que olhar
- * order.payment_method como o antigo resolveChannel fazia.
+ * A tabela é a mesma de onde o preço do totem saiu (sync-precos.ts): trocar
+ * CIGAM_TABELA_PRECO_ATACADO no .env muda o preço da tela e o do pedido juntos.
  */
+const tabelaDoPedido = (atacado?: boolean | null) =>
+  atacado ? process.env.CIGAM_TABELA_PRECO_ATACADO ?? "003" : process.env.CIGAM_TABELA_PRECO_VAREJO ?? "002";
+
 export function buildTotemOrderPayload(order: OrderRow): PedidoTotemPayload {
   const items = order.order_items.map((item) => {
     const produto = item.products;
@@ -87,7 +90,7 @@ export function buildTotemOrderPayload(order: OrderRow): PedidoTotemPayload {
       (order.customer_name ?? "CONSUMIDOR NAO IDENTIFICADO") +
       (order.senha ? ` (senha ${String(order.senha).padStart(3, "0")})` : ""),
     customer_phone: null,
-    price_table: "002",
+    price_table: tabelaDoPedido(order.atacado),
     cigam_cliente_codigo: null,
     observacao: null,
     items_json: items
@@ -101,7 +104,7 @@ export async function pushPendingOrders(
   const { data: orders, error } = await totemSupabase
     .from("orders")
     .select(
-      "id, order_number, senha, customer_name, customer_document, order_items(product_name, quantity, unit_price_cents, products(cigam_code, cigam_unit, weight))"
+      "id, order_number, senha, atacado, customer_name, customer_document, order_items(product_name, quantity, unit_price_cents, products(cigam_code, cigam_unit, weight))"
     )
     // Novos e os que falharam há mais de um minuto. Antes um pedido que
     // falhava uma vez (rede, Supabase fora) ficava ERROR para sempre e o

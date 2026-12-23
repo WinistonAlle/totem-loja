@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { precoUnitario } from "../../src/dominio/preco";
+import { gramasAtacado, META_GRAMAS, precoUnitario } from "../../src/dominio/preco";
 
 const catalogo = JSON.parse(readFileSync("supabase/testes/catalogo.json", "utf8")) as any[];
 const db = new PGlite();
@@ -22,7 +22,8 @@ const pedir = (itens: Array<[string, number]>, total: number, id = uuid(), nome 
     "select * from public.criar_pedido_totem($1,$2,$3,$4::jsonb)",
     [id, nome, total, JSON.stringify(itens.map(([product_id, quantity]) => ({ product_id, quantity })))]
   )).rows[0]);
-const total = (itens: Array<[any, number]>) => itens.reduce((s, [p, q]) => s + precoUnitario(p, q) * q, 0);
+const ehAtacado = (itens: Array<[any, number]>) => itens.reduce((s, [p, q]) => s + gramasAtacado(p) * q, 0) >= META_GRAMAS;
+const total = (itens: Array<[any, number]>) => itens.reduce((s, [p, q]) => s + precoUnitario(p, ehAtacado(itens)) * q, 0);
 const limpar = () => db.exec("delete from public.orders");
 
 beforeAll(async () => {
@@ -100,15 +101,28 @@ describe("permissões", () => {
 
 describe("criar_pedido_totem", () => {
   it("cobra o mesmo que a tela em todo o catálogo, varejo e atacado", async () => {
-    for (const q of [1, 2, 3, 9, 10, 25]) {
-      for (let i = 0; i < vendaveis.length; i += 90) {
-        const itens = vendaveis.slice(i, i + 90).map((p) => [p, q] as [any, number]);
+    // Lotes de 90 passam dos 10 kg; de 1 em 1, o mesmo produto fica dos dois lados da linha.
+    for (const lote of [90, 7]) for (const q of [1, 2, 3]) {
+      for (let i = 0; i < vendaveis.length; i += lote) {
+        const itens = vendaveis.slice(i, i + lote).map((p) => [p, q] as [any, number]);
         const r = await pedir(itens.map(([p, n]) => [p.id, n]), total(itens));
         expect(r.total_cents).toBe(total(itens));
       }
-      const linhas = await db.query<any>("select product_id, unit_price_cents from public.order_items");
-      for (const l of linhas.rows) expect(l.unit_price_cents).toBe(precoUnitario(vendaveis.find((p) => p.id === l.product_id), q));
       await limpar();
+    }
+  });
+
+  it("vira atacado exatamente nos 10 kg de cada produto e marca o pedido", async () => {
+    await limpar();
+    for (const p of vendaveis.filter((_, i) => i % 8 === 0)) {
+      const n = Math.ceil(META_GRAMAS / gramasAtacado(p));
+      for (const q of [n - 1, n].filter((x) => x > 0)) {
+        const id = uuid();
+        const r = await pedir([[p.id, q]], precoUnitario(p, q === n) * q, id);
+        expect(r.total_cents).toBe(precoUnitario(p, q === n) * q);
+        expect((await db.query<any>("select atacado from public.orders where request_id = $1", [id])).rows[0].atacado).toBe(q === n);
+        await limpar();
+      }
     }
   });
 

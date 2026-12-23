@@ -39,6 +39,10 @@ async function abrir(tela, rpc, extra = {}) {
 const ok = (json, e) => json([{ senha: 42, total_cents: e.pedidos.at(-1).p_total_cents }]);
 const exigir = (cond, msg) => { if (!cond) throw new Error(msg); };
 const botao = (pg, name, exact = false) => pg.getByRole("button", { name, exact });
+async function comecar(pg, modo = "Varejo") {
+  await botao(pg, "Começar meu pedido").click();
+  await botao(pg, new RegExp(`^${modo}`)).click();
+}
 
 async function semEstouro(pg, onde) {
   const ruins = await pg.evaluate(() => {
@@ -57,7 +61,7 @@ async function semEstouro(pg, onde) {
 }
 
 async function montarSacola(pg) {
-  await botao(pg, "Começar meu pedido").click();
+  await comecar(pg);
   await botao(pg, "Pão de queijo", true).click();
   await botao(pg, /^Pão de Queijo Premium/).first().click();
   await botao(pg, "55 g").click();
@@ -90,6 +94,8 @@ const testes = Object.entries(TELAS).map(([nome, tela]) => [`compra completa, ${
   const lado = Math.min(t.x + t.width, c.x + c.width) - Math.max(t.x, c.x);
   exigir(sobra <= t.height * 0.08 || lado <= t.width * 0.08, `${nome}: a foto cobre o título`);
   await botao(pg, "Começar meu pedido").click();
+  await foto("escolha");
+  await botao(pg, /^Atacado/).click();
   await foto("destaques");
   await botao(pg, "Pão de queijo", true).click();
   await foto("categoria");
@@ -107,8 +113,20 @@ const testes = Object.entries(TELAS).map(([nome, tela]) => [`compra completa, ${
   await botao(pg, "Fechar busca").click();
   await botao(pg, /Ver sacola/).click();
   await foto("sacola");
-  await botao(pg, /Leve mais 1 e cada pacote sai por R\$\s76,50/).click();
-  await pg.getByText("Você economizou R$ 100,00").waitFor();
+  await botao(pg, "Continuar").click();
+  await pg.getByRole("heading", { name: "Faltam 4,5 kg para o atacado" }).waitFor();
+  await foto("falta");
+  await botao(pg, "Completar o pedido").click();
+  await botao(pg, "Pão de queijo", true).click();
+  await botao(pg, /^Pão de Queijo Premium/).first().click();
+  await botao(pg, "55 g").click();
+  await foto("quase");
+  await botao(pg, /^Levar 1 e pagar atacado|^Adicionar R\$/).last().click();
+  await pg.getByText("Preço de atacado liberado").waitFor();
+  await foto("liberado");
+  await botao(pg, /Ver sacola/).click();
+  await pg.getByText("Você economizou R$ 104,95").waitFor();
+  await foto("sacola-atacado");
   await botao(pg, "Continuar").click();
   exigir(await botao(pg, "Confirmar pedido").isDisabled(), "deixou confirmar sem nome");
   for (const t of "MARIA") await botao(pg, t, true).click();
@@ -118,10 +136,10 @@ const testes = Object.entries(TELAS).map(([nome, tela]) => [`compra completa, ${
   await foto("senha");
   const p = estado.pedidos[0];
   exigir(estado.pedidos.length === 1 && p.p_nome === "Maria" && p.p_itens.length === 2, "pedido enviado errado");
-  exigir(p.p_total_cents === 7650 * 2 + 2015, `total errado: ${p.p_total_cents}`);
+  exigir(p.p_total_cents === 7650 * 2 + 1520, `total errado: ${p.p_total_cents}`);
   exigir(!estado.erros.length, estado.erros.join("; "));
   await botao(pg, "Terminar").click();
-  await botao(pg, "Começar meu pedido").click();
+  await comecar(pg);
   await pg.getByText("Sua sacola está vazia").waitFor();
   await fechar();
 }]);
@@ -135,11 +153,31 @@ async function ateConfirmar(pg) {
 }
 
 testes.push(
+  ["varejo: vira atacado sozinho aos 10 kg; troca de preço na tela", async () => {
+    const { pg, fechar } = await abrir(TELAS["totem em pé"], ok);
+    await comecar(pg);
+    await botao(pg, "Para fritar", true).click();
+    exigir(!(await pg.locator(".de-varejo").count()), "varejo mostrou preço de atacado");
+    await botao(pg, "Ver atacado").click();
+    exigir(await pg.locator(".de-varejo").count() > 5, "não trocou para o atacado");
+    await botao(pg, "Ver varejo").click();
+    await pg.locator(".cartao-abrir", { hasText: "Coxinha" }).first().click();
+    await botao(pg, "Levar 20 e pagar atacado").click();
+    await botao(pg, /^Adicionar R\$\s304,00/).click();
+    await pg.getByText("Você economiza R$ 99,00").waitFor();
+    await botao(pg, /Ver sacola/).click();
+    await botao(pg, "Diminuir").click();
+    await pg.getByText("Faltam 500 g").waitFor();
+    await botao(pg, "Continuar").click();
+    await pg.getByText("nome").first().waitFor();
+    exigir(await botao(pg, "Confirmar pedido").count(), "varejo travou no aviso de atacado");
+    await fechar();
+  }],
   ["rola com a roda e arrastando com o mouse, sem abrir produto; banner passa", async () => {
     const { pg, fechar } = await abrir(TELAS["totem em pé"], ok, { contexto: { hasTouch: false } });
     await pg.route("**/rest/v1/notices**", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([1, 2].map((n) => ({ id: `${n}`, title: `Banner ${n}`, body: n === 1 ? "Coxinha com Requeijão" : "Alho em creme", image_url: "/pwa-512x512.png" }))) }));
     await pg.reload();
-    await botao(pg, "Começar meu pedido").click();
+    await comecar(pg);
     const topo = () => pg.locator(".lista").evaluate((e) => e.scrollTop);
     const b = await pg.locator(".avisos-janela").boundingBox();
     const y = b.y + b.height / 2;
@@ -217,7 +255,7 @@ testes.push(
     await pg.clock.runFor(46_000);
     await pg.getByText("Você ainda está aí?").waitFor();
     for (let i = 0; i < 16; i++) await pg.clock.runFor(1000);
-    await botao(pg, "Começar meu pedido").click();
+    await comecar(pg);
     await pg.getByText("Sua sacola está vazia").waitFor();
     await fechar();
   }],

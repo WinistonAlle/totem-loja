@@ -1,5 +1,5 @@
 import { maximoVendavel, type Familia, type Opcao } from "./familias";
-import { ofertaAtacado, precoUnitario } from "./preco";
+import { gramasAtacado, META_GRAMAS, precoUnitario } from "./preco";
 
 /** id do produto -> pacotes. Só vive na memória: recarregou, começa outro cliente. */
 export type Sacola = Record<string, number>;
@@ -11,8 +11,17 @@ export type Linha = {
   unitario: number;
   total: number;
   economia: number;
-  /** Quantos faltam para o preço baixar, quando está perto. */
-  dica: { faltam: number; preco: number } | null;
+  /** A mesma linha se o pedido chegar ao atacado. */
+  totalAtacado: number;
+  gramas: number;
+};
+
+export type Soma = {
+  total: number; economia: number; pacotes: number; gramas: number;
+  /** Chegou aos 10 kg: o pedido inteiro está no preço de atacado. */
+  atacado: boolean;
+  /** Quanto cai do total ao chegar no atacado. Zero depois de chegar. */
+  aEconomizar: number;
 };
 
 export function definirQuantidade(sacola: Sacola, opcao: Opcao, quantidade: number): Sacola {
@@ -24,31 +33,30 @@ export function definirQuantidade(sacola: Sacola, opcao: Opcao, quantidade: numb
 
 export function linhasDaSacola(sacola: Sacola, familias: Familia[]): Linha[] {
   const indice = new Map(familias.flatMap((f) => f.opcoes.map((o) => [o.produto.id, { f, o }] as const)));
-  return Object.entries(sacola).flatMap(([id, quantidade]) => {
+  const itens = Object.entries(sacola).flatMap(([id, quantidade]) => {
     const achado = indice.get(id);
-    if (!achado) return [];
-    const { produto } = achado.o;
-    const unitario = precoUnitario(produto, quantidade);
-    const oferta = ofertaAtacado(produto);
-    const faltam = oferta ? oferta.apartirDe - quantidade : 0;
-    return [{
-      familia: achado.f,
-      opcao: achado.o,
-      quantidade,
-      unitario,
+    return achado ? [{ ...achado, quantidade, gramas: gramasAtacado(achado.o.produto) * quantidade }] : [];
+  });
+  const atacado = itens.reduce((s, i) => s + i.gramas, 0) >= META_GRAMAS;
+  return itens.map(({ f, o, quantidade, gramas }) => {
+    const unitario = precoUnitario(o.produto, atacado);
+    return {
+      familia: f, opcao: o, quantidade, gramas, unitario,
       total: unitario * quantidade,
-      economia: (precoUnitario(produto, 1) - unitario) * quantidade,
-      dica: oferta && faltam > 0 && faltam <= Math.max(2, Math.floor(oferta.apartirDe / 2)) && oferta.apartirDe <= maximoVendavel(produto)
-        ? { faltam, preco: oferta.preco } : null,
-    }];
+      economia: (precoUnitario(o.produto, false) - unitario) * quantidade,
+      totalAtacado: precoUnitario(o.produto, true) * quantidade,
+    };
   });
 }
 
-export const somar = (linhas: Linha[]) => ({
-  total: linhas.reduce((s, l) => s + l.total, 0),
-  economia: linhas.reduce((s, l) => s + l.economia, 0),
-  pacotes: linhas.reduce((s, l) => s + l.quantidade, 0),
-});
+export function somar(linhas: Linha[]): Soma {
+  const s = (f: (l: Linha) => number) => linhas.reduce((t, l) => t + f(l), 0);
+  const gramas = s((l) => l.gramas), total = s((l) => l.total);
+  return {
+    total, gramas, economia: s((l) => l.economia), pacotes: s((l) => l.quantidade),
+    atacado: gramas >= META_GRAMAS, aEconomizar: total - s((l) => l.totalAtacado),
+  };
+}
 
 /** Depois de recarregar o catálogo: tira o que acabou e baixa o que passou do estoque. */
 export function ajustarAoCatalogo(sacola: Sacola, familias: Familia[]): Sacola {

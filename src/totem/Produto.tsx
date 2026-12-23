@@ -1,15 +1,16 @@
 import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { maximoVendavel, type Familia, type Opcao } from "../dominio/familias";
-import { ofertaAtacado, precoUnitario, reais } from "../dominio/preco";
-import type { Sacola } from "../dominio/sacola";
+import { gramasAtacado, META_GRAMAS, precoUnitario, quilos, reais } from "../dominio/preco";
+import type { Sacola, Soma } from "../dominio/sacola";
+import { Regua } from "./Atacado";
 import { Contador, Foto } from "./pecas";
 
-export function Produto({ familia, sacola, aoFechar, aoAdicionar }: {
-  familia: Familia; sacola: Sacola; aoFechar: () => void; aoAdicionar: (o: Opcao, q: number) => void;
+export function Produto({ familia, sacola, soma, aoFechar, aoAdicionar }: {
+  familia: Familia; sacola: Sacola; soma: Soma; aoFechar: () => void; aoAdicionar: (o: Opcao, q: number) => void;
 }) {
   const maisBarata = useMemo(
-    () => [...familia.opcoes].sort((a, b) => precoUnitario(a.produto, 1) - precoUnitario(b.produto, 1))[0], [familia]);
+    () => [...familia.opcoes].sort((a, b) => precoUnitario(a.produto, false) - precoUnitario(b.produto, false))[0], [familia]);
   const [opcao, setOpcao] = useState(maisBarata);
   const [quantidade, setQuantidade] = useState(1);
 
@@ -18,8 +19,13 @@ export function Produto({ familia, sacola, aoFechar, aoAdicionar }: {
   const jaTem = sacola[opcao.produto.id] ?? 0;
   const disponivel = maximoVendavel(opcao.produto) - jaTem;
   const levar = Math.min(quantidade, Math.max(disponivel, 0));
-  const unitario = precoUnitario(opcao.produto, jaTem + levar);
-  const oferta = ofertaAtacado(opcao.produto);
+  const cada = gramasAtacado(opcao.produto);
+  const falta = META_GRAMAS - soma.gramas - cada * levar;
+  const atacado = falta <= 0;
+  const varejo = precoUnitario(opcao.produto, false), deAtacado = precoUnitario(opcao.produto, true);
+  const unitario = atacado ? deAtacado : varejo;
+  // Quantos deste pacote fecham o atacado sozinhos, se couber no estoque.
+  const fecha = cada > 0 ? Math.ceil((META_GRAMAS - soma.gramas) / cada) : 0;
 
   function escolherTamanho(t: string) {
     const opcoes = familia.opcoes.filter((o) => o.tamanho === t);
@@ -50,18 +56,22 @@ export function Produto({ familia, sacola, aoFechar, aoAdicionar }: {
             <div className="escolhas">
               {doTamanho.map((o) => (
                 <button key={o.produto.id} aria-pressed={o === opcao} onClick={() => { setOpcao(o); setQuantidade(1); }}>
-                  <strong>{o.pacote}</strong><span>{reais(precoUnitario(o.produto, 1))}</span>
+                  <strong>{o.pacote}</strong><span>{reais(precoUnitario(o.produto, atacado))}</span>
                 </button>
               ))}
             </div>
           </fieldset>
 
-          {oferta && (
-            <p className={`oferta ${jaTem + levar >= oferta.apartirDe ? "ativa" : ""}`}>
-              {jaTem + levar >= oferta.apartirDe
-                ? <>Preço de atacado: <strong>{reais(oferta.preco)}</strong> cada pacote</>
-                : <>Levando {oferta.apartirDe} ou mais, cada pacote sai por <strong>{reais(oferta.preco)}</strong></>}
-            </p>
+          {deAtacado < varejo && (
+            <section className="precos" data-cheia={atacado} aria-label="Varejo e atacado">
+              <div aria-current={!atacado}><span>Varejo</span><strong>{reais(varejo)}</strong></div>
+              <div aria-current={atacado}><span>Atacado</span><strong>{reais(deAtacado)}</strong></div>
+              <Regua gramas={soma.gramas} somando={cada * levar} />
+              <p>{atacado ? <strong>Com este, o pedido todo fica no atacado</strong> : <><strong>Faltam {quilos(falta)}</strong> para o atacado. Cada pacote deste vale {quilos(cada)}</>}</p>
+              {!atacado && fecha <= disponivel && (
+                <button className="fechar-atacado" onClick={() => setQuantidade(fecha)}>Levar {fecha} e pagar atacado</button>
+              )}
+            </section>
           )}
           {disponivel <= 0 && <p className="oferta">Você já colocou na sacola tudo o que temos deste pacote.</p>}
           {disponivel > 0 && levar === disponivel && disponivel < 20 && <p className="oferta">Só temos {disponivel} deste pacote.</p>}

@@ -7,6 +7,7 @@ import { ajustarAoCatalogo, definirQuantidade, linhasDaSacola, somar, type Sacol
 import { mensagemDe } from "../lib/supabase";
 import { registrar } from "../lib/eventos";
 import { ligarArrasto } from "./arrastar";
+import { Escolha, type Modo } from "./Atacado";
 import { Cardapio } from "./Cardapio";
 import { Inatividade } from "./Inatividade";
 import { Inicio } from "./Inicio";
@@ -16,7 +17,7 @@ import { Revisao } from "./Revisao";
 import { Senha } from "./Senha";
 import "./totem.css";
 
-type Tela = "inicio" | "cardapio" | "sacola" | "nome" | "senha";
+type Tela = "inicio" | "escolha" | "cardapio" | "sacola" | "nome" | "senha";
 
 const RECARREGAR_CATALOGO_MS = 2 * 60_000;
 
@@ -24,6 +25,7 @@ export default function Totem() {
   const [tela, setTela] = useState<Tela>("inicio");
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
   const [semConexao, setSemConexao] = useState(false);
+  const [modo, setModo] = useState<Modo>("varejo");
   const [sacola, setSacola] = useState<Sacola>({});
   const [aberta, setAberta] = useState<Familia | null>(null);
   const [nome, setNome] = useState("");
@@ -133,18 +135,20 @@ export default function Totem() {
   return (
     <div className={`totem ${alcance ? "alcance" : ""}`} data-tela={tela} onContextMenu={(e) => e.preventDefault()}>
       {tela === "inicio" && (
-        <Inicio pronto={!!catalogo} semConexao={semConexao} aoComecar={() => { setSacola({}); setTela("cardapio"); }} />
+        <Inicio pronto={!!catalogo} semConexao={semConexao} aoComecar={() => { setSacola({}); setTela("escolha"); }} />
       )}
+      {tela === "escolha" && <Escolha familias={familias} aoVoltar={recomecar} aoEscolher={(m) => { setModo(m); setTela("cardapio"); }} />}
       {tela === "cardapio" && catalogo && (
         <Cardapio
-          catalogo={catalogo} sacola={sacola} soma={soma} alcance={alcance}
+          catalogo={catalogo} sacola={sacola} soma={soma} alcance={alcance} modo={modo}
+          aoTrocarModo={() => setModo((m) => (m === "atacado" ? "varejo" : "atacado"))}
           aoAlternarAlcance={() => setAlcance((a) => !a)}
           aoAbrir={setAberta} aoMudar={mudar} aoVerSacola={() => setTela("sacola")} aoCancelar={recomecar}
         />
       )}
       {tela === "sacola" && (
         <Revisao
-          linhas={linhas} soma={soma} familias={familias} aoMudar={mudar} aoAbrir={setAberta}
+          linhas={linhas} soma={soma} modo={modo} familias={familias} aoMudar={mudar} aoAbrir={setAberta}
           aoVoltar={() => setTela("cardapio")} aoContinuar={() => setTela("nome")}
         />
       )}
@@ -155,7 +159,7 @@ export default function Totem() {
 
       {aberta && (
         <Produto
-          key={aberta.id} familia={aberta} sacola={sacola}
+          key={aberta.id} familia={aberta} sacola={sacola} soma={soma}
           aoFechar={() => setAberta(null)}
           aoAdicionar={(opcao, quantidade) => { mudar(opcao, (sacola[opcao.produto.id] ?? 0) + quantidade); setAberta(null); }}
         />

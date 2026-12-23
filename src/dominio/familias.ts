@@ -8,7 +8,7 @@ import { precoUnitario, type Precificavel } from "./preco";
 
 export type Produto = Precificavel & {
   id: string;
-  name: string;
+  category_id: number | null;
   image_path: string | null;
   description: string | null;
   display_order: number;
@@ -184,7 +184,7 @@ export function agruparFamilias(produtos: Produto[]): Familia[] {
     );
 }
 
-export const precoInicial = (f: Familia) => Math.min(...f.opcoes.map((o) => precoUnitario(o.produto, 1)));
+export const precoInicial = (f: Familia, atacado = false) => Math.min(...f.opcoes.map((o) => precoUnitario(o.produto, atacado)));
 
 export function rotuloOpcao(o: Opcao): string {
   if (/^(Pote|Bisnaga)$/.test(o.tamanho)) return `${o.tamanho} de ${o.pacote}`;

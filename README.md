@@ -35,3 +35,9 @@ npm run fotos      # refaz public/fotos a partir das fotos do Supabase
 ```
 
 Publicar: ver [DEPLOY.md](DEPLOY.md).
+
+## Varejo e atacado
+
+O pedido inteiro passa para o preço de atacado aos **10 kg**, misturando produtos. Pacote de 50 salgados conta 500 g e pacote de 10 grandes conta 2 kg. A regra veio das vendas do PDV (2.487 pedidos, set a dez/2026) e está em dois lugares que precisam andar juntos: `src/dominio/preco.ts` e `criar_pedido_totem` na migração. Os testes comparam os dois com o catálogo inteiro.
+
+A tabela do CIGAM é a `CIGAM_TABELA_PRECO_ATACADO` do `.env` do servidor (padrão `003`; a loja usa mais a `004`). Ela define o preço da tela e a tabela que vai no pedido para o PDV. **Confirmar com o dono antes de entrar em produção.**

@@ -21,6 +21,10 @@ alter table public.orders
 create unique index if not exists orders_request_id_uidx
   on public.orders (request_id) where request_id is not null;
 
+alter table public.orders add column if not exists atacado boolean not null default false;
+comment on column public.orders.atacado is
+  'Pedido chegou aos 10 kg: vai para o PDV com a tabela de atacado.';
+
 comment on column public.orders.senha is
   'Senha do dia (1 a 999) que o cliente vê no totem e o caixa chama.';
 comment on column public.orders.request_id is
@@ -131,6 +135,7 @@ declare
   v_qtd integer;
   v_inseridos integer;
   v_faltando jsonb;
+  v_atacado boolean;
   v_hoje timestamptz := date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo';
 begin
   if p_request_id is null then raise exception 'PEDIDO_INVALIDO'; end if;
@@ -175,23 +180,32 @@ begin
      order by o.created_at desc, o.senha desc limit 1
   ), 0) % 999 + 1 into v_senha;
 
+  -- Atacado é do pedido inteiro: 10 kg misturando produtos. Pacote de 50
+  -- salgados conta 500 g e o de 10 grandes, 2 kg. Igual a src/dominio/preco.ts.
+  select coalesce(sum(i.quantity * case
+           when p.name ~* '\m50 ?un' then 500
+           when p.name ~* '\m10 ?un' then 2000
+           else round(coalesce(w.weight, p.weight, 0) * 1000) end), 0) >= 10000
+    into v_atacado
+    from jsonb_to_recordset(p_itens) as i(product_id uuid, quantity integer)
+    join public.products p on p.id = i.product_id
+    left join public.weight w on w.product_id = p.id;
+
   insert into public.orders (
-    request_id, senha, customer_document, customer_name, payment_method, status, erp_status, created_at
+    atacado, request_id, senha, customer_document, customer_name, payment_method, status, erp_status, created_at
   ) values (
-    p_request_id, v_senha, 'TOTEM-CONSUMIDOR', v_nome, 'attendant', 'aguardando_atendimento', 'PENDING', clock_timestamp()
+    v_atacado, p_request_id, v_senha, 'TOTEM-CONSUMIDOR', v_nome, 'attendant', 'aguardando_atendimento', 'PENDING', clock_timestamp()
   ) returning id into v_id;
 
   insert into public.order_items (order_id, product_id, product_old_id, product_name, quantity, unit_price_cents)
   select v_id, p.id, p.old_id::text, p.name, i.quantity,
-         round((case when c.atacado then p.price_cpf_atacado else p.price_cpf_varejo end)
+         round((case when v_atacado and p.price_cpf_atacado > 0 then least(p.price_cpf_atacado, p.price_cpf_varejo) else p.price_cpf_varejo end)
                * case when p.is_package or c.peso <= 1 then 1 else c.peso end * 100)::integer
     from jsonb_to_recordset(p_itens) as i(product_id uuid, quantity integer)
     join public.products p on p.id = i.product_id
     left join public.weight w on w.product_id = p.id
     cross join lateral (
-      select coalesce(w.weight, p.weight, 0) as peso,
-             case when p.category_id in (2, 3) then i.quantity >= 10
-                  else coalesce(w.weight, p.weight, 0) * i.quantity >= 10 end as atacado
+      select coalesce(w.weight, p.weight, 0) as peso
     ) c;
   get diagnostics v_inseridos = row_count;
   if v_inseridos <> v_qtd then raise exception 'PEDIDO_INVALIDO'; end if;

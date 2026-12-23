@@ -73,7 +73,7 @@ export function Produtos() {
                 <span className="cresce">{i.name}<small>{CATEGORIAS.find((c) => c.id === Number(i.category_id))?.nome ?? "Sem categoria"}{i.cigam_code && `, CIGAM ${i.cigam_code}`}{i.estoque_cigam !== null && `, estoque ${Number(i.estoque_cigam).toLocaleString("pt-BR")} ${i.cigam_unit ?? ""}`}</small></span>
                 {(i.featured || i.is_launch) && <Star className="estrela" aria-label="Destaque" />}
                 <span className={`situacao ${motivo ? "apagado" : "bom"}`}>{motivo ?? "No totem"}</span>
-                <strong>{reais(precoUnitario(i, 1))}</strong>
+                <strong>{reais(precoUnitario(i, false))}</strong>
               </button>
             </li>
           );

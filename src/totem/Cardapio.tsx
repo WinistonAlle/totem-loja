@@ -3,19 +3,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORIAS, destaques, type Aviso, type Catalogo } from "../dominio/catalogo";
 import { buscarFamilias, familiasCitadas, precoInicial, rotuloOpcao, type Familia, type Opcao } from "../dominio/familias";
 import { reais } from "../dominio/preco";
-import type { Sacola } from "../dominio/sacola";
+import type { Sacola, Soma } from "../dominio/sacola";
 import logo from "../imagens/logo.webp";
+import { Faixa, type Modo } from "./Atacado";
 import { Banners } from "./Banners";
 import { Foto } from "./pecas";
 import { Teclado } from "./Teclado";
 
 type Props = {
-  catalogo: Catalogo; sacola: Sacola; soma: { total: number; pacotes: number }; alcance: boolean;
+  catalogo: Catalogo; sacola: Sacola; soma: Soma; alcance: boolean; modo: Modo; aoTrocarModo: () => void;
   aoAlternarAlcance: () => void; aoAbrir: (f: Familia) => void; aoMudar: (o: Opcao, q: number) => void;
   aoVerSacola: () => void; aoCancelar: () => void;
 };
 
-export function Cardapio({ catalogo, sacola, soma, alcance, aoAlternarAlcance, aoAbrir, aoMudar, aoVerSacola, aoCancelar }: Props) {
+export function Cardapio({ catalogo, sacola, soma, alcance, modo, aoTrocarModo, aoAlternarAlcance, aoAbrir, aoMudar, aoVerSacola, aoCancelar }: Props) {
   const [categoria, setCategoria] = useState(0);
   const [busca, setBusca] = useState<string | null>(null);
   const [promocao, setPromocao] = useState<{ nome: string; familias: Familia[] } | null>(null);
@@ -50,6 +51,8 @@ export function Cardapio({ catalogo, sacola, soma, alcance, aoAlternarAlcance, a
     return [...m];
   }, [atual]);
 
+  // Quem chega aos 10 kg pelo varejo também passa a ver o preço que vai pagar.
+  const noAtacado = modo === "atacado" || soma.atacado;
   const cartao = (f: Familia, completo: boolean) => {
     const naSacola = f.opcoes.reduce((s, o) => s + (sacola[o.produto.id] ?? 0), 0);
     const unica = f.opcoes.length === 1 ? f.opcoes[0] : null;
@@ -63,7 +66,10 @@ export function Cardapio({ catalogo, sacola, soma, alcance, aoAlternarAlcance, a
           </span>
           <span className="cartao-nome">{nome}</span>
           <span className="cartao-info">{unica ? rotuloOpcao({ ...unica, tamanho: unica.tamanho === "Pote" ? "Pote" : "" }) : `${f.opcoes.length} opções de pacote`}</span>
-          <span className="cartao-preco">{!unica && <small>a partir de</small>}{reais(precoInicial(f))}</span>
+          <span className="cartao-preco" key={String(noAtacado)}>
+            {!unica && <small>a partir de</small>}{reais(precoInicial(f, noAtacado))}
+            {noAtacado && precoInicial(f, true) < precoInicial(f) && <small className="de-varejo">Varejo {reais(precoInicial(f))}</small>}
+          </span>
         </button>
         <button
           className={`cartao-mais ${naSacola ? "tem" : ""}`} key={naSacola}
@@ -130,13 +136,16 @@ export function Cardapio({ catalogo, sacola, soma, alcance, aoAlternarAlcance, a
         {busca !== null && <Teclado numeros aoTeclar={(t) => setBusca((b) => ((b ?? "") + t).slice(0, 30))} aoApagar={() => setBusca((b) => (b ?? "").slice(0, -1))} />}
       </section>
 
-      <footer className="barra">
+      <footer className="rodape">
+        <Faixa soma={soma} modo={modo} aoTrocar={aoTrocarModo} />
+        <div className="barra">
         <button className="botao vazado" onClick={() => (soma.pacotes ? setConfirmaSaida(true) : aoCancelar())}>Cancelar</button>
         <button className="botao barra-sacola" disabled={!soma.pacotes} onClick={aoVerSacola}>
           <span className="barra-icone" key={soma.pacotes}><ShoppingBag />{soma.pacotes > 0 && <b>{soma.pacotes}</b>}</span>
           <span>{soma.pacotes ? "Ver sacola" : "Sua sacola está vazia"}</span>
           {soma.pacotes > 0 && <strong>{reais(soma.total)}</strong>}
         </button>
+        </div>
       </footer>
 
       {confirmaSaida && (
