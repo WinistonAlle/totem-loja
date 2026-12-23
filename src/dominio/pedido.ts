@@ -9,6 +9,9 @@ export type Resultado =
   | { tipo: "preco-mudou" }
   | { tipo: "falha" };
 
+/** Build com VITE_DEMO=1: percorre tudo, mas nenhum pedido sai da tela. */
+export const DEMO = import.meta.env.VITE_DEMO === "1";
+
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -18,6 +21,10 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export async function enviarPedido(requestId: string, nome: string, linhas: Linha[]): Promise<Resultado> {
   const { total } = somar(linhas);
+  if (DEMO) {
+    await espera(900);
+    return { tipo: "ok", senha: 1 + Math.floor(Math.random() * 99), total };
+  }
   const inicio = Date.now();
   let ultimo = "";
 

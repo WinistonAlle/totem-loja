@@ -29,3 +29,8 @@ Criar no Supabase (Authentication, Add user) e dar o papel no SQL Editor:
 ```sql
 update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}' where email = '...';
 ```
+
+## Demonstração
+
+`VITE_DEMO=1 npx vite build` gera o totem com o cardápio real, mas sem enviar pedido (a tela da senha avisa).
+É o que está publicado desde 23/12/2026, até a migração ser aplicada. **Refazer o build sem a variável antes de usar na loja.**

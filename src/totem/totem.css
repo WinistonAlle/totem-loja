@@ -222,6 +222,7 @@
 .senha-numero { background: var(--amarelo); color: var(--tinta); border-radius: 50%; width: min(38rem, 84vw); aspect-ratio: 1.42; display: grid; place-items: center; font-size: min(17rem, 36vw); font-weight: 900; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; animation: carimbo 480ms 80ms var(--mola) both; margin: 1rem 0 1.6rem !important; }
 .senha h1 { font-size: 3.4rem; font-weight: 900; line-height: 1; letter-spacing: -0.035em; text-wrap: balance; }
 .senha-texto { font-size: 1.6rem; line-height: 1.35; max-width: 32rem; text-wrap: balance; }
+.senha-demo { font-size: 1.4rem; font-weight: 700; color: var(--amarelo); text-wrap: balance; }
 .senha .botao { position: relative; overflow: hidden; margin-top: 2rem; min-width: 22rem; background: #fff !important; }
 .senha .botao i { position: absolute; inset: 0; background: var(--amarelo); transform-origin: left; animation: encolhe linear both; }
 .senha .botao span { position: relative; }
