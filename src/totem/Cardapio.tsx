@@ -1,4 +1,4 @@
-import { Accessibility, Plus, Search, ShoppingBag, X } from "lucide-react";
+import { Plus, Search, ShoppingBag, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORIAS, destaques, type Aviso, type Catalogo } from "../dominio/catalogo";
 import { buscarFamilias, familiasCitadas, precoInicial, rotuloOpcao, type Familia, type Opcao } from "../dominio/familias";
@@ -11,12 +11,12 @@ import { Foto } from "./pecas";
 import { Teclado } from "./Teclado";
 
 type Props = {
-  catalogo: Catalogo; sacola: Sacola; soma: Soma; alcance: boolean; modo: Modo; aoTrocarModo: () => void;
-  aoAlternarAlcance: () => void; aoAbrir: (f: Familia) => void; aoMudar: (o: Opcao, q: number) => void;
+  catalogo: Catalogo; sacola: Sacola; soma: Soma; modo: Modo; aoTrocarModo: () => void;
+  aoAbrir: (f: Familia) => void; aoMudar: (o: Opcao, q: number) => void;
   aoVerSacola: () => void; aoCancelar: () => void;
 };
 
-export function Cardapio({ catalogo, sacola, soma, alcance, modo, aoTrocarModo, aoAlternarAlcance, aoAbrir, aoMudar, aoVerSacola, aoCancelar }: Props) {
+export function Cardapio({ catalogo, sacola, soma, modo, aoTrocarModo, aoAbrir, aoMudar, aoVerSacola, aoCancelar }: Props) {
   const [categoria, setCategoria] = useState(0);
   const [busca, setBusca] = useState<string | null>(null);
   const [promocao, setPromocao] = useState<{ nome: string; familias: Familia[] } | null>(null);
@@ -102,7 +102,6 @@ export function Cardapio({ catalogo, sacola, soma, alcance, modo, aoTrocarModo, 
             <>
               <h1>{atual.nome}</h1>
               <button className="redondo" aria-label="Buscar produto" onClick={() => setBusca("")}><Search /></button>
-              <button className="redondo so-em-pe" aria-label="Trazer a tela para baixo" aria-pressed={alcance} onClick={aoAlternarAlcance}><Accessibility /></button>
             </>
           ) : (
             <>

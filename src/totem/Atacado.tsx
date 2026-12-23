@@ -1,7 +1,5 @@
 import { ArrowLeft, Check } from "lucide-react";
-import { useMemo } from "react";
-import type { Familia } from "../dominio/familias";
-import { META_GRAMAS, precoUnitario, quilos, reais } from "../dominio/preco";
+import { META_GRAMAS, quilos, reais } from "../dominio/preco";
 import type { Soma } from "../dominio/sacola";
 import atacado from "../imagens/inicio-coxinha.webp";
 import varejo from "../imagens/inicio-pao-de-queijo.webp";
@@ -9,12 +7,7 @@ import varejo from "../imagens/inicio-pao-de-queijo.webp";
 export type Modo = "varejo" | "atacado";
 
 /** A pergunta logo depois do "Toque para pedir". */
-export function Escolha({ familias, aoEscolher, aoVoltar }: { familias: Familia[]; aoEscolher: (m: Modo) => void; aoVoltar: () => void }) {
-  // O desconto é a média do cadastro de hoje, para nunca prometer o que não existe.
-  const desconto = useMemo(() => {
-    const d = familias.flatMap((f) => f.opcoes.map((o) => 1 - precoUnitario(o.produto, true) / precoUnitario(o.produto, false)));
-    return Math.floor((100 * d.reduce((a, b) => a + b, 0)) / Math.max(1, d.length));
-  }, [familias]);
+export function Escolha({ aoEscolher, aoVoltar }: { aoEscolher: (m: Modo) => void; aoVoltar: () => void }) {
   return (
     <main className="escolha">
       <header>
@@ -33,9 +26,7 @@ export function Escolha({ familias, aoEscolher, aoVoltar }: { familias: Familia[
         <span className="modo-texto">
           <strong>Atacado</strong>
           <span>A partir de {quilos(META_GRAMAS)} no pedido, misturando o que quiser</span>
-          {desconto >= 5 && <b>Em média {desconto}% mais barato</b>}
           <span className="regua" aria-hidden="true"><i /></span>
-          <small>20 pacotes de salgado de festa ou 10 pacotes de 1 kg já dão {quilos(META_GRAMAS)}</small>
         </span>
       </button>
     </main>

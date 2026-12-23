@@ -32,7 +32,6 @@ export default function Totem() {
   const [enviando, setEnviando] = useState(false);
   const [recado, setRecado] = useState<{ titulo: string; texto: string } | null>(null);
   const [recibo, setRecibo] = useState<{ senha: number; total: number } | null>(null);
-  const [alcance, setAlcance] = useState(false);
   const requestId = useRef(crypto.randomUUID());
   const enviandoRef = useRef(false);
 
@@ -94,7 +93,6 @@ export default function Totem() {
     setAberta(null);
     setRecado(null);
     setRecibo(null);
-    setAlcance(false);
     void recarregar();
   }, [recarregar]);
 
@@ -133,16 +131,15 @@ export default function Totem() {
   }
 
   return (
-    <div className={`totem ${alcance ? "alcance" : ""}`} data-tela={tela} onContextMenu={(e) => e.preventDefault()}>
+    <div className="totem" data-tela={tela} onContextMenu={(e) => e.preventDefault()}>
       {tela === "inicio" && (
         <Inicio pronto={!!catalogo} semConexao={semConexao} aoComecar={() => { setSacola({}); setTela("escolha"); }} />
       )}
-      {tela === "escolha" && <Escolha familias={familias} aoVoltar={recomecar} aoEscolher={(m) => { setModo(m); setTela("cardapio"); }} />}
+      {tela === "escolha" && <Escolha aoVoltar={recomecar} aoEscolher={(m) => { setModo(m); setTela("cardapio"); }} />}
       {tela === "cardapio" && catalogo && (
         <Cardapio
-          catalogo={catalogo} sacola={sacola} soma={soma} alcance={alcance} modo={modo}
+          catalogo={catalogo} sacola={sacola} soma={soma} modo={modo}
           aoTrocarModo={() => setModo((m) => (m === "atacado" ? "varejo" : "atacado"))}
-          aoAlternarAlcance={() => setAlcance((a) => !a)}
           aoAbrir={setAberta} aoMudar={mudar} aoVerSacola={() => setTela("sacola")} aoCancelar={recomecar}
         />
       )}
