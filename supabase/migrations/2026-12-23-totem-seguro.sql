@@ -23,7 +23,7 @@ create unique index if not exists orders_request_id_uidx
 
 alter table public.orders add column if not exists atacado boolean not null default false;
 comment on column public.orders.atacado is
-  'Pedido chegou aos 10 kg: vai para o PDV com a tabela de atacado.';
+  'Pedido chegou à meta de atacado: vai para o PDV com a tabela de atacado.';
 
 alter table public.order_items add column if not exists brinde boolean not null default false;
 comment on column public.order_items.brinde is
@@ -215,16 +215,27 @@ begin
      order by o.created_at desc, o.senha desc limit 1
   ), 0) % 999 + 1 into v_senha;
 
-  -- Atacado é do pedido inteiro: 10 kg misturando produtos. Pacote de 50
-  -- salgados conta 500 g e o de 10 grandes, 2 kg. Igual a src/dominio/preco.ts.
-  select coalesce(sum(i.quantity * case
-           when p.name ~* '\m50 ?un' then 500
-           when p.name ~* '\m10 ?un' then 2000
-           else round(coalesce(w.weight, p.weight, 0) * 1000) end), 0) >= 10000
+  -- Atacado é do pedido inteiro: 10 kg ou R$ 300 em preço de varejo (sem os
+  -- brindes), o que vier primeiro. Só pacotes de 50: 20 pacotes, o valor não
+  -- conta. Pacote de 50 conta 500 g e o de 10 grandes, 2 kg. Igual a
+  -- src/dominio/preco.ts.
+  with itens as (
+    select p.id, p.name, i.quantity, p.name ~* '\m50 ?un' as de50, c.peso,
+           round(p.price_cpf_varejo * case when p.is_package or c.peso <= 1 then 1 else c.peso end * 100)::integer as preco
+      from jsonb_to_recordset(p_itens) as i(product_id uuid, quantity integer)
+      join public.products p on p.id = i.product_id
+      left join public.weight w on w.product_id = p.id
+      cross join lateral (select coalesce(w.weight, p.weight, 0) as peso) c
+  ), potes as (
+    select t.preco, row_number() over (order by t.preco desc, t.id) as n, count(*) over () as todos
+      from itens t cross join generate_series(1, t.quantity)
+     where t.name ~* '\mOMG Pote\M' and (select c.leve_outro from public.totem_config c)
+  )
+  select coalesce(sum(t.quantity * case when t.de50 then 500 when t.name ~* '\m10 ?un' then 2000 else round(t.peso * 1000) end), 0) >= 10000
+      or (not bool_and(t.de50)
+          and sum(t.quantity * t.preco) - coalesce((select sum(x.preco) from potes x where x.n <= x.todos / 2), 0) >= 30000)
     into v_atacado
-    from jsonb_to_recordset(p_itens) as i(product_id uuid, quantity integer)
-    join public.products p on p.id = i.product_id
-    left join public.weight w on w.product_id = p.id;
+    from itens t;
 
   insert into public.orders (
     atacado, request_id, senha, customer_document, customer_name, payment_method, status, erp_status, created_at

@@ -42,7 +42,7 @@ describe("buildTotemOrderPayload", () => {
   });
 
   it("pedido de atacado vai com a tabela de atacado", () => {
-    expect(buildTotemOrderPayload({ id: "1", order_number: "GM-1", atacado: true, order_items: [] } as any).price_table).toBe("003");
+    expect(buildTotemOrderPayload({ id: "1", order_number: "GM-1", atacado: true, order_items: [] } as any).price_table).toBe("004");
   });
 
   it("item por KG vai em R$/kg, para o caixa cobrar o mesmo que o totem mostrou", () => {

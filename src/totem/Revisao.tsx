@@ -1,7 +1,7 @@
 import { ArrowLeft, Gift, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { maximoVendavel, precoInicial, rotuloOpcao, type Familia, type Opcao } from "../dominio/familias";
-import { META_GRAMAS, precoUnitario, quilos, reais } from "../dominio/preco";
+import { precoUnitario, quantoFalta, reais } from "../dominio/preco";
 import type { Linha, Soma } from "../dominio/sacola";
 import { completarAtacado, sugerir } from "../dominio/sugestoes";
 import { Faixa, type Modo } from "./Atacado";
@@ -52,11 +52,12 @@ export function Revisao({ linhas, soma, modo, familias, potes, falta, aoMudar, a
             <Foto url={completar.opcao.produto.image_path ?? completar.familia.foto} />
             <p>
               <strong>{completar.aMais <= 0 ? "Leve mais e pague menos" : `Por mais ${reais(completar.aMais)}, tudo vira atacado`}</strong>
-              Com mais {completar.quantidade} {completar.familia.nomeCompleto} ({rotuloOpcao(completar.opcao).toLowerCase()}), {completar.aMais < 0 ? `o total cai ${reais(-completar.aMais)}` : "o pedido chega aos 10 kg"}.
+              Com mais {completar.quantidade} {completar.familia.nomeCompleto} ({rotuloOpcao(completar.opcao).toLowerCase()}), {completar.aMais < 0 ? `o total cai ${reais(-completar.aMais)}` : "o pedido chega ao atacado"}.
             </p>
             <button className="botao" onClick={() => aoMudar(completar.opcao, naSacola(completar.opcao) + completar.quantidade)}>Quero {completar.quantidade}</button>
           </section>
         )}
+        {linhas.length > 0 && <p className="combinado"><strong>Já tem preço combinado?</strong> Avise no caixa.</p>}
         {sugestoes.length > 0 && (
           <section className="sugestoes">
             <h2 className="secao">Combina com o seu pedido</h2>
@@ -88,7 +89,7 @@ export function Revisao({ linhas, soma, modo, familias, potes, falta, aoMudar, a
       {aviso && (
         <div className="veu centro" role="alertdialog" aria-modal="true" aria-labelledby="falta-titulo">
           <div className="caixa">
-            <h2 id="falta-titulo">Faltam {quilos(META_GRAMAS - soma.gramas)} para o atacado</h2>
+            <h2 id="falta-titulo">{quantoFalta(soma)} para o atacado</h2>
             <p>Completando, você economiza {reais(soma.aEconomizar)} no que já escolheu. Sem completar, o pedido fica no varejo, por {reais(soma.total)}.</p>
             <button className="botao" autoFocus onClick={aoVoltar}>Completar o pedido</button>
             <button className="botao vazado" onClick={aoContinuar}>Continuar no varejo</button>

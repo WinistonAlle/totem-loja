@@ -60,7 +60,7 @@ export type PedidoTotemPayload = {
  * CIGAM_TABELA_PRECO_ATACADO no .env muda o preço da tela e o do pedido juntos.
  */
 const tabelaDoPedido = (atacado?: boolean | null) =>
-  atacado ? process.env.CIGAM_TABELA_PRECO_ATACADO ?? "003" : process.env.CIGAM_TABELA_PRECO_VAREJO ?? "002";
+  atacado ? process.env.CIGAM_TABELA_PRECO_ATACADO ?? "004" : process.env.CIGAM_TABELA_PRECO_VAREJO ?? "002";
 
 export function buildTotemOrderPayload(order: OrderRow): PedidoTotemPayload {
   const items = order.order_items.map((item) => {

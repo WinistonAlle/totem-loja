@@ -1,6 +1,6 @@
 import dados from "./combinacoes.json";
 import { maximoVendavel, type Familia, type Opcao } from "./familias";
-import { gramasAtacado, META_GRAMAS, precoUnitario } from "./preco";
+import { pacotesParaAtacado, parteDoAtacado, precoUnitario } from "./preco";
 import { ehPote } from "./promocao";
 import type { Linha, Soma } from "./sacola";
 
@@ -54,7 +54,7 @@ export function sugerir(linhas: Linha[], familias: Familia[], quantas = 4): Suge
 
 export type Completar = { familia: Familia; opcao: Opcao; quantidade: number; aMais: number };
 
-const PERTO_GRAMAS = 6_000;
+const PERTO = 0.6;
 
 /**
  * Perto do atacado, completar custa pouco porque o resto da sacola fica mais
@@ -62,11 +62,10 @@ const PERTO_GRAMAS = 6_000;
  * o que combina com ela. `aMais` pode ser negativo: leva mais e paga menos.
  */
 export function completarAtacado(linhas: Linha[], soma: Soma, sugestoes: Sugestao[]): Completar | null {
-  if (soma.atacado || soma.gramas < PERTO_GRAMAS) return null;
+  if (soma.atacado || parteDoAtacado(soma) < PERTO) return null;
   const opcoes = [...linhas.map((l) => ({ ...l, tem: l.quantidade })), ...sugestoes.map((s) => ({ ...s, tem: 0 }))].filter((o) => !ehPote(o.opcao.produto));
   const jeitos = opcoes.flatMap(({ familia, opcao, tem }) => {
-    const cada = gramasAtacado(opcao.produto);
-    const quantidade = cada > 0 ? Math.ceil((META_GRAMAS - soma.gramas) / cada) : Infinity;
+    const quantidade = pacotesParaAtacado(soma, opcao.produto);
     if (tem + quantidade > maximoVendavel(opcao.produto)) return [];
     return [{ familia, opcao, quantidade, aMais: precoUnitario(opcao.produto, true) * quantidade - soma.aEconomizar }];
   });

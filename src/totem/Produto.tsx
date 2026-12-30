@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { maximoVendavel, type Familia, type Opcao } from "../dominio/familias";
-import { gramasAtacado, META_GRAMAS, precoUnitario, quilos, reais } from "../dominio/preco";
+import { ehAtacado, gramasAtacado, pacotesParaAtacado, precoUnitario, quantoFalta, quilos, reais, somarAoProgresso } from "../dominio/preco";
 import type { Sacola, Soma } from "../dominio/sacola";
 import { Regua } from "./Atacado";
 import { Contador, Foto } from "./pecas";
@@ -19,13 +19,12 @@ export function Produto({ familia, sacola, soma, aoFechar, aoAdicionar }: {
   const jaTem = sacola[opcao.produto.id] ?? 0;
   const disponivel = maximoVendavel(opcao.produto) - jaTem;
   const levar = Math.min(quantidade, Math.max(disponivel, 0));
-  const cada = gramasAtacado(opcao.produto);
-  const falta = META_GRAMAS - soma.gramas - cada * levar;
-  const atacado = falta <= 0;
+  const depois = somarAoProgresso(soma, opcao.produto, levar);
+  const atacado = ehAtacado(depois);
   const varejo = precoUnitario(opcao.produto, false), deAtacado = precoUnitario(opcao.produto, true);
   const unitario = atacado ? deAtacado : varejo;
   // Quantos deste pacote fecham o atacado sozinhos, se couber no estoque.
-  const fecha = cada > 0 ? Math.ceil((META_GRAMAS - soma.gramas) / cada) : 0;
+  const fecha = pacotesParaAtacado(soma, opcao.produto);
 
   function escolherTamanho(t: string) {
     const opcoes = familia.opcoes.filter((o) => o.tamanho === t);
@@ -66,8 +65,8 @@ export function Produto({ familia, sacola, soma, aoFechar, aoAdicionar }: {
             <section className="precos" data-cheia={atacado} aria-label="Varejo e atacado">
               <div aria-current={!atacado}><span>Varejo</span><strong>{reais(varejo)}</strong></div>
               <div aria-current={atacado}><span>Atacado</span><strong>{reais(deAtacado)}</strong></div>
-              <Regua gramas={soma.gramas} somando={cada * levar} />
-              <p>{atacado ? <strong>Com este, o pedido todo fica no atacado</strong> : <><strong>Faltam {quilos(falta)}</strong> para o atacado. Cada pacote deste vale {quilos(cada)}</>}</p>
+              <Regua agora={soma} depois={depois} />
+              <p>{atacado ? <strong>Com este, o pedido todo fica no atacado</strong> : <><strong>{quantoFalta(depois)}</strong> para o atacado{depois.so50 ? ", misturando sabores" : `. Cada pacote deste vale ${quilos(gramasAtacado(opcao.produto))}`}</>}</p>
               {!atacado && fecha <= disponivel && (
                 <button className="fechar-atacado" onClick={() => setQuantidade(fecha)}>Levar {fecha} e pagar atacado</button>
               )}

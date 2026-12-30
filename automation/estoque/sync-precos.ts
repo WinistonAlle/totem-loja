@@ -6,7 +6,7 @@
  * via um valor no totem e o CIGAM faturava outro.
  *
  * Varejo = tabela CIGAM_TABELA_PRECO_VAREJO (002), atacado =
- * CIGAM_TABELA_PRECO_ATACADO (003), gravados em price_cpf_varejo e
+ * CIGAM_TABELA_PRECO_ATACADO (004, Atacado 2), gravados em price_cpf_varejo e
  * price_cpf_atacado, que são as colunas que o carrinho, a conferência do
  * checkout e a create_order_v1 leem. A unidade é a mesma do CIGAM: R$/kg para
  * material KG (o totem multiplica pelo peso do pacote) e R$ por pacote para
@@ -63,7 +63,7 @@ export async function sincronizarPrecos(
   supabase: SupabaseClient,
   cigam: CigamClient,
   tabelaVarejo = process.env.CIGAM_TABELA_PRECO_VAREJO ?? "002",
-  tabelaAtacado = process.env.CIGAM_TABELA_PRECO_ATACADO ?? "003"
+  tabelaAtacado = process.env.CIGAM_TABELA_PRECO_ATACADO ?? "004"
 ): Promise<{ atualizados: number; semPrecoVarejo: number }> {
   const precos = indexarPrecos(await cigam.buscarPrecos());
   // Resposta vazia ou quase vazia é falha do CIGAM, não "todo mundo sem

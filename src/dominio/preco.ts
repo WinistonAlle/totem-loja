@@ -6,11 +6,12 @@
  *
  *  - as colunas price_cpf_* são por kg quando o item não é "pacote", então
  *    multiplicam pelo peso;
- *  - o PEDIDO vira atacado aos 10 kg, misturando produtos, e aí todos os itens
- *    baixam. É o que o caixa já pratica: em 2.487 vendas do PDV (set a
- *    dez/2026), 99% das que passam de 10 kg saíram no atacado e 0,7% das de
- *    varejo passam disso. Pacote de 50 salgados conta meio quilo (a virada
- *    deles é em 20 pacotes) e pacote de 10 grandes conta 2 kg (vira em 5).
+ *  - o PEDIDO inteiro vira atacado aos 10 kg ou aos R$ 300 em preço de varejo,
+ *    o que vier primeiro. Só pacotes de 50: 20 pacotes, e o valor não conta
+ *    (decisão do dono, 30/12/2026). O valor é sempre o de varejo, já sem os
+ *    brindes: medido no preço de atacado, o pedido viraria e desviraria;
+ *  - pacote de 50 conta meio quilo (20 pacotes = 10 kg) e o de 10 grandes conta
+ *    2 kg (vira em 5), como o caixa já praticava.
  */
 export type Precificavel = {
   name: string;
@@ -21,12 +22,15 @@ export type Precificavel = {
 };
 
 export const META_GRAMAS = 10_000;
+export const META_CENTAVOS = 30_000;
 
 const gramas = (p: Precificavel) => Math.round(p.weight * 1000);
 
+export const ehPacoteDe50 = (p: { name: string }) => /\b50 ?un/i.test(p.name);
+
 /** Quanto um pacote soma para o atacado. */
 export function gramasAtacado(p: Precificavel): number {
-  if (/\b50 ?un/i.test(p.name)) return 500;
+  if (ehPacoteDe50(p)) return 500;
   if (/\b10 ?un/i.test(p.name)) return 2000;
   return gramas(p);
 }
@@ -37,6 +41,43 @@ export function precoUnitario(p: Precificavel, atacado: boolean): number {
   const centavos = Math.round(vale * 100);
   // Conta em inteiros para o meio centavo arredondar igual ao numeric do Postgres.
   return p.is_package || gramas(p) <= 1000 ? centavos : Math.round((centavos * gramas(p)) / 1000);
+}
+
+/** O que decide se o pedido é atacado. */
+export type Progresso = {
+  gramas: number;
+  /** Total em preço de varejo, já sem os brindes. */
+  varejo: number;
+  /** Só tem pacote de 50 (sacola vazia também conta). */
+  so50: boolean;
+};
+
+export const ehAtacado = (p: Progresso) => p.gramas >= META_GRAMAS || (!p.so50 && p.varejo >= META_CENTAVOS);
+
+/** De 0 a 1, pela meta que está mais perto. */
+export const parteDoAtacado = (p: Progresso) => Math.min(1, Math.max(p.gramas / META_GRAMAS, p.so50 ? 0 : p.varejo / META_CENTAVOS));
+
+export const somarAoProgresso = (p: Progresso, produto: Precificavel, quantidade: number): Progresso => ({
+  gramas: p.gramas + gramasAtacado(produto) * quantidade,
+  varejo: p.varejo + precoUnitario(produto, false) * quantidade,
+  so50: p.so50 && ehPacoteDe50(produto),
+});
+
+/** Quantos pacotes deste produto levam o pedido ao atacado. */
+export function pacotesParaAtacado(p: Progresso, produto: Precificavel): number {
+  const cada = gramasAtacado(produto), preco = precoUnitario(produto, false);
+  const porPeso = cada > 0 ? Math.ceil((META_GRAMAS - p.gramas) / cada) : Infinity;
+  const porValor = preco > 0 && !(p.so50 && ehPacoteDe50(produto)) ? Math.ceil((META_CENTAVOS - p.varejo) / preco) : Infinity;
+  return Math.max(1, Math.min(porPeso, porValor));
+}
+
+/** "Faltam 2 kg ou R$ 80,00"; só com pacotes de 50, "Faltam 6 pacotes". */
+export function quantoFalta(p: Progresso): string {
+  if (p.so50 && p.gramas > 0) {
+    const n = Math.ceil((META_GRAMAS - p.gramas) / 500);
+    return n === 1 ? "Falta 1 pacote" : `Faltam ${n} pacotes`;
+  }
+  return `Faltam ${quilos(META_GRAMAS - p.gramas)} ou ${reais(META_CENTAVOS - p.varejo)}`;
 }
 
 export const reais = (centavos: number) =>

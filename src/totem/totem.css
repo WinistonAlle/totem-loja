@@ -291,6 +291,8 @@
 .faixa-troca { min-height: 3rem; padding: 0 1.2rem !important; border-radius: 99rem; background: var(--amarelo) !important; font-weight: 800 !important; font-size: 1.2rem !important; }
 .faixa-troca:active { transform: scale(0.96); }
 .passo-corpo .faixa { padding: 1.2rem 0 1.4rem; border-bottom: 0.12rem solid var(--linha); }
+.passo-corpo .combinado { padding: 1.4rem 0; font-size: 1.25rem; line-height: 1.3; }
+.combinado strong { font-weight: 900; }
 .cartao-preco .de-varejo { font-size: 1.05rem; margin-top: 0.1rem; }
 .precos { margin-top: 1.6rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; font-size: 1.25rem; }
 .precos > div { display: grid; padding: 0.9rem 1.2rem; border-radius: 1.2rem; background: var(--amarelo-claro); color: var(--tinta-suave); transition: background-color 260ms, color 260ms; }

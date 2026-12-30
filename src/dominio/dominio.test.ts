@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { agruparFamilias, buscarFamilias, familiasCitadas, separarNome, type Produto } from "./familias";
-import { gramasAtacado, precoUnitario } from "./preco";
+import { gramasAtacado, pacotesParaAtacado, precoUnitario, quantoFalta } from "./preco";
 import { ehPote } from "./promocao";
 import { faltaPote, linhasDaSacola, somar } from "./sacola";
 import { completarAtacado, maisVendidas, sugerir } from "./sugestoes";
@@ -91,6 +91,21 @@ describe("preço", () => {
   });
   it("pacote de 50 vale meio quilo e o de 10 grandes vale 2 kg", () => {
     expect([p({}), kibe, grande].map(gramasAtacado)).toEqual([5000, 500, 2000]);
+  });
+  it("vira nos R$ 300 de varejo, mas só com pacotes de 50 precisa de 20", () => {
+    expect(soma({ g: 5 }).atacado).toBe(true); // 10 kg, R$ 283
+    expect(soma({ x: 1, k: 8 })).toMatchObject({ atacado: false, varejo: 12650 + 8 * 2015 }); // 9 kg, R$ 287,70
+    expect(soma({ k: 19 })).toMatchObject({ atacado: false, varejo: 38285, so50: true }); // R$ 382, só pacote de 50
+    expect(soma({ g: 1, k: 13 })).toMatchObject({ atacado: true, gramas: 8500 }); // R$ 318, misturado
+    expect(soma({ g: 1, k: 12 }).atacado).toBe(false); // R$ 298, e segue varejo
+  });
+  it("diz quanto falta e quantos pacotes fecham", () => {
+    expect(quantoFalta(soma({ k: 14 }))).toBe("Faltam 6 pacotes");
+    expect(quantoFalta(soma({ k: 19 }))).toBe("Falta 1 pacote");
+    expect(quantoFalta(soma({ x: 1 })).replace(/\s/g, " ")).toBe("Faltam 5 kg ou R$ 173,50");
+    expect([kibe, p({}), grande].map((x) => pacotesParaAtacado(soma({}), x))).toEqual([20, 2, 5]);
+    expect(pacotesParaAtacado(soma({ k: 14 }), grande)).toBe(1); // R$ 282 + 56,65
+    expect(pacotesParaAtacado(soma({ k: 16 }), p({ weight: 0.4, price_cpf_varejo: 9 }))).toBe(1); // o valor já passou
   });
   it("o pedido inteiro vira atacado aos 10 kg, misturando", () => {
     expect(soma({ k: 19 })).toMatchObject({ atacado: false, gramas: 9500, total: 19 * 2015, economia: 0, aEconomizar: 19 * 495 });

@@ -115,7 +115,7 @@ const testes = Object.entries(TELAS).map(([nome, tela]) => [`compra completa, ${
   await botao(pg, /Ver sacola/).click();
   await foto("sacola");
   await botao(pg, "Continuar").click();
-  await pg.getByRole("heading", { name: "Faltam 4,5 kg para o atacado" }).waitFor();
+  await pg.getByRole("heading", { name: /^Faltam 4,5 kg ou R\$\s153,35 para o atacado$/ }).waitFor();
   await foto("falta");
   await botao(pg, "Completar o pedido").click();
   await botao(pg, "Pão de queijo", true).click();
@@ -170,7 +170,7 @@ testes.push(
     await pg.locator(".faixa", { hasText: "Você economiza R$ 99,00" }).waitFor();
     await botao(pg, /Ver sacola/).click();
     await botao(pg, "Diminuir").click();
-    await pg.getByText("Faltam 500 g").waitFor();
+    await pg.getByText("Falta 1 pacote").waitFor();
     await pg.locator(".festa").waitFor({ state: "detached" });
     await botao(pg, "Aumentar").click();
     await pg.getByText("Preço de atacado liberado").waitFor();

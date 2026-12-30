@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { gramasAtacado, META_GRAMAS, precoUnitario } from "../../src/dominio/preco";
+import { ehAtacado as chegou, ehPacoteDe50, gramasAtacado, pacotesParaAtacado, precoUnitario } from "../../src/dominio/preco";
 import { brindes, ehPote } from "../../src/dominio/promocao";
 
 const catalogo = JSON.parse(readFileSync("supabase/testes/catalogo.json", "utf8")) as any[];
@@ -23,12 +23,15 @@ const pedir = (itens: Array<[string, number]>, total: number, id = uuid(), nome 
     "select * from public.criar_pedido_totem($1,$2,$3,$4::jsonb)",
     [id, nome, total, JSON.stringify(itens.map(([product_id, quantity]) => ({ product_id, quantity })))]
   )).rows[0]);
-const ehAtacado = (itens: Array<[any, number]>) => itens.reduce((s, [p, q]) => s + gramasAtacado(p) * q, 0) >= META_GRAMAS;
-const total = (itens: Array<[any, number]>, leveOutro = true) => {
-  const preco = (p: any) => precoUnitario(p, ehAtacado(itens));
+const totalEm = (itens: Array<[any, number]>, atacado: boolean, leveOutro: boolean) => {
+  const preco = (p: any) => precoUnitario(p, atacado);
   const gratis = brindes(leveOutro ? itens.filter(([p]) => ehPote(p)).map(([p, quantidade]) => ({ id: p.id, preco: preco(p), quantidade })) : []);
   return itens.reduce((s, [p, q]) => s + preco(p) * (q - (gratis.get(p.id) ?? 0)), 0);
 };
+const ehAtacado = (itens: Array<[any, number]>, leveOutro = true) => chegou({
+  gramas: itens.reduce((s, [p, q]) => s + gramasAtacado(p) * q, 0), varejo: totalEm(itens, false, leveOutro), so50: itens.every(([p]) => ehPacoteDe50(p)),
+});
+const total = (itens: Array<[any, number]>, leveOutro = true) => totalEm(itens, ehAtacado(itens, leveOutro), leveOutro);
 const limpar = () => db.exec("delete from public.orders");
 
 beforeAll(async () => {
@@ -117,10 +120,10 @@ describe("criar_pedido_totem", () => {
     }
   });
 
-  it("vira atacado exatamente nos 10 kg de cada produto e marca o pedido", async () => {
+  it("vira atacado exatamente na meta de cada produto e marca o pedido", async () => {
     await limpar();
     for (const p of vendaveis.filter((p, i) => i % 8 === 0 && !ehPote(p))) {
-      const n = Math.ceil(META_GRAMAS / gramasAtacado(p));
+      const n = pacotesParaAtacado({ gramas: 0, varejo: 0, so50: true }, p);
       for (const q of [n - 1, n].filter((x) => x > 0)) {
         const id = uuid();
         const r = await pedir([[p.id, q]], precoUnitario(p, q === n) * q, id);
@@ -129,6 +132,22 @@ describe("criar_pedido_totem", () => {
         await limpar();
       }
     }
+  });
+
+  it("no pedido misturado, banco e tela viram no mesmo pacote", async () => {
+    await limpar();
+    const de50 = vendaveis.filter(ehPacoteDe50), outros = vendaveis.filter((p) => !ehPacoteDe50(p) && !ehPote(p));
+    const vistos = new Set<boolean>();
+    for (let i = 0; i < 24; i++) for (const q of [10, 13, 14, 15]) {
+      const itens = [[de50[i % de50.length], q], [outros[(i * 5) % outros.length], 1]] as Array<[any, number]>;
+      const id = uuid();
+      expect((await pedir(itens.map(([p, n]) => [p.id, n]), total(itens), id)).total_cents).toBe(total(itens));
+      const { atacado } = (await db.query<any>("select atacado from public.orders where request_id = $1", [id])).rows[0];
+      expect(atacado).toBe(ehAtacado(itens));
+      vistos.add(atacado);
+      await limpar();
+    }
+    expect(vistos.size).toBe(2);
   });
 
   it("compre 1, leve outro: a cada dois potes um é brinde, com preço cheio guardado", async () => {
@@ -144,7 +163,8 @@ describe("criar_pedido_totem", () => {
     for (let n = 1; n < 28; n++) {
       const itens = potes.map((p, i) => [p, Math.floor(n / 3 ** i) % 3] as [any, number]).filter(([, q]) => q);
       if (n % 2) itens.push([outro, 1]);
-      if (n % 9 === 0) itens.push([potes[0], 60]); // passa dos 10 kg só com pote
+      if (n % 9 === 0) itens.push([potes[0], 60 - n]); // 48 potes pagos ou menos: perto dos R$ 300
+      if (n % 5 === 0) itens.push([potes[0], 46 + n % 7]); // passa dos 10 kg só com pote
       const juntos = [...new Map(itens.map(([p, q]) => [p.id, [p, q] as [any, number]])).values()];
       const id = uuid();
       expect((await pedir(juntos.map(([p, q]) => [p.id, q]), total(juntos), id)).total_cents).toBe(total(juntos));

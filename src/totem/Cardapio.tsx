@@ -53,7 +53,7 @@ export function Cardapio({ tema, catalogo, potes, sacola, soma, modo, aoTrocarMo
     return [...m];
   }, [atual]);
 
-  // Quem chega aos 10 kg pelo varejo também passa a ver o preço que vai pagar.
+  // Quem chega ao atacado pelo varejo também passa a ver o preço que vai pagar.
   const noAtacado = modo === "atacado" || soma.atacado;
   const cartao = (f: Familia, completo: boolean) => {
     const naSacola = f.opcoes.reduce((s, o) => s + (sacola[o.produto.id] ?? 0), 0);

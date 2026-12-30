@@ -1,10 +1,13 @@
 import { ArrowLeft, Check } from "lucide-react";
-import { META_GRAMAS, quilos, reais } from "../dominio/preco";
+import { META_CENTAVOS, META_GRAMAS, parteDoAtacado, quantoFalta, quilos, reais, type Progresso } from "../dominio/preco";
 import type { Soma } from "../dominio/sacola";
 import type { Tema } from "../dominio/temas";
 import atacado from "../imagens/inicio-coxinha.webp";
 import varejo from "../imagens/inicio-pao-de-queijo.webp";
 import { Varal } from "./Enfeites";
+
+/** "10 kg ou R$ 300" */
+const META = `${quilos(META_GRAMAS)} ou ${reais(META_CENTAVOS).replace(",00", "")}`;
 
 export type Modo = "varejo" | "atacado";
 
@@ -28,7 +31,7 @@ export function Escolha({ tema, aoEscolher, aoVoltar }: { tema: Tema; aoEscolher
         <img src={atacado} alt="" />
         <span className="modo-texto">
           <strong>Atacado</strong>
-          <span>A partir de {quilos(META_GRAMAS)} no pedido, misturando o que quiser</span>
+          <span>A partir de {META}, misturando o que quiser. Se for só pacote de 50 unidades, são {META_GRAMAS / 500} pacotes</span>
           <span className="regua" aria-hidden="true"><i /></span>
         </span>
       </button>
@@ -36,35 +39,34 @@ export function Escolha({ tema, aoEscolher, aoVoltar }: { tema: Tema; aoEscolher
   );
 }
 
-/** Régua até o atacado. `somando` é o que o cliente está prestes a adicionar. */
-export function Regua({ gramas, somando = 0 }: { gramas: number; somando?: number }) {
-  const parte = (g: number) => Math.min(1, g / META_GRAMAS);
+/** Régua até o atacado. `depois` já inclui o que o cliente está prestes a adicionar. */
+export function Regua({ agora, depois }: { agora: Progresso; depois?: Progresso }) {
+  const antes = parteDoAtacado(agora), fim = depois ? parteDoAtacado(depois) : antes;
   return (
     <span
-      className="regua" role="progressbar" aria-label="Quanto falta para o preço de atacado" aria-valuemin={0} aria-valuemax={10}
-      aria-valuenow={Math.min(10, (gramas + somando) / 1000)} data-cheia={gramas + somando >= META_GRAMAS}
+      className="regua" role="progressbar" aria-label="Quanto falta para o preço de atacado" aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.floor(fim * 100)} data-cheia={fim >= 1}
     >
-      {somando > 0 && <i className="somando" style={{ transform: `scaleX(${parte(gramas + somando)})` }} />}
-      <i style={{ transform: `scaleX(${parte(gramas)})` }} />
+      {depois && <i className="somando" style={{ transform: `scaleX(${fim})` }} />}
+      <i style={{ transform: `scaleX(${antes})` }} />
     </span>
   );
 }
 
 export function Faixa({ soma, modo, aoTrocar }: { soma: Soma; modo: Modo; aoTrocar?: () => void }) {
-  const falta = META_GRAMAS - soma.gramas;
   return (
     <section className="faixa" data-cheia={soma.atacado} aria-label="Preço de atacado">
       <p key={String(soma.atacado)} aria-live="polite">
         {soma.atacado ? (
           <><Check strokeWidth={3.5} /><span><strong>Preço de atacado liberado.</strong>{soma.economia > 0 && <> Você economiza {reais(soma.economia)}</>}</span></>
-        ) : soma.gramas ? (
-          <span><strong>Faltam {quilos(falta)}</strong> para o atacado{soma.aEconomizar > 0 && <> e economizar {reais(soma.aEconomizar)}</>}</span>
+        ) : soma.pacotes ? (
+          <span><strong>{quantoFalta(soma)}</strong> para o atacado{soma.aEconomizar > 0 && <> e economizar {reais(soma.aEconomizar)}</>}</span>
         ) : (
-          <span>{modo === "atacado" ? <><strong>Junte {quilos(META_GRAMAS)}</strong> misturando o que quiser</> : <><strong>Preços de varejo.</strong> Com {quilos(META_GRAMAS)} vira atacado</>}</span>
+          <span>{modo === "atacado" ? <><strong>Junte {META}</strong> misturando o que quiser</> : <><strong>Preços de varejo.</strong> Com {META} vira atacado</>}</span>
         )}
       </p>
       {aoTrocar && !soma.atacado && <button className="faixa-troca" onClick={aoTrocar}>{modo === "atacado" ? "Ver varejo" : "Ver atacado"}</button>}
-      <Regua gramas={soma.gramas} />
+      <Regua agora={soma} />
     </section>
   );
 }
