@@ -88,3 +88,13 @@ export function ajustarAoCatalogo(sacola: Sacola, familias: Familia[]): Sacola {
   for (const l of linhasDaSacola(sacola, familias)) nova = definirQuantidade(nova, l.opcao, l.quantidade);
   return nova;
 }
+
+/** O que mudou na sacola por falta de estoque, já no jeito de dizer ao cliente. */
+export function faltas(antes: Sacola, depois: Sacola, familias: Familia[]): string[] {
+  return linhasDaSacola(antes, familias).flatMap((l) => {
+    const ficou = depois[l.opcao.produto.id] ?? 0;
+    if (ficou >= l.quantidade) return [];
+    const nome = l.familia.nomeCompleto;
+    return [ficou === 0 ? `${nome} acabou e saiu da sua sacola.` : `${nome}: só ${ficou === 1 ? "temos 1 pacote" : `temos ${ficou} pacotes`}.`];
+  });
+}

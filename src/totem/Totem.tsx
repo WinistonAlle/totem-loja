@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { carregarCatalogo, type Catalogo } from "../dominio/catalogo";
+import { atualizarEstoque, carregarCatalogo, type Catalogo } from "../dominio/catalogo";
 import type { Familia, Opcao } from "../dominio/familias";
 import { fotoLeve } from "../dominio/foto";
 import { DEMO, enviarPedido } from "../dominio/pedido";
 import { ehPote } from "../dominio/promocao";
-import { ajustarAoCatalogo, definirQuantidade, faltaPote, linhasDaSacola, somar, type Sacola } from "../dominio/sacola";
+import { ajustarAoCatalogo, definirQuantidade, faltaPote, faltas, linhasDaSacola, somar, type Sacola } from "../dominio/sacola";
 import { temaAtual, variaveis } from "../dominio/temas";
 import { mensagemDe } from "../lib/supabase";
 import { registrar } from "../lib/eventos";
@@ -114,6 +114,25 @@ export default function Totem() {
     void recarregar();
   }, [recarregar]);
 
+  // Ao abrir a sacola, confere se ainda tem tudo: melhor avisar aqui do que na hora de confirmar.
+  const sacolaRef = useRef(sacola);
+  sacolaRef.current = sacola;
+  const conferir = useRef<() => Promise<void>>(async () => {});
+  conferir.current = async () => {
+    if (!catalogo || !linhas.length) return;
+    const novo = await atualizarEstoque(catalogo).catch(() => null);
+    if (!novo) return;
+    // A pessoa pode ter mexido (ou desistido) enquanto a resposta vinha.
+    if (enviandoRef.current || !Object.keys(sacolaRef.current).length) return;
+    setCatalogo(novo);
+    const nova = ajustarAoCatalogo(sacolaRef.current, novo.familias);
+    const mudou = faltas(sacolaRef.current, nova, familias);
+    if (!mudou.length) return;
+    setSacola(nova);
+    setRecado({ titulo: "O estoque mudou agora", texto: `${mudou.join(" ")} Confira sua sacola.` });
+  };
+  useEffect(() => { if (tela === "sacola") void conferir.current(); }, [tela]);
+
   async function confirmar() {
     if (enviandoRef.current || !linhas.length) return;
     enviandoRef.current = true;
@@ -130,16 +149,17 @@ export default function Totem() {
         return;
       }
       const novo = await recarregar();
-      const fora = r.tipo === "sem-estoque" ? r.ids : [];
-      setSacola((s) => {
-        const restante = Object.fromEntries(Object.entries(s).filter(([id]) => !fora.includes(id)));
-        return ajustarAoCatalogo(restante, novo?.familias ?? familias);
-      });
-      const nomes = linhas.filter((l) => fora.includes(l.opcao.produto.id)).map((l) => l.familia.nomeCompleto);
+      let nova = ajustarAoCatalogo(sacola, novo?.familias ?? familias);
+      // O cardápio não recarregou: tira o que o banco recusou, para não travar no mesmo erro.
+      if (r.tipo === "sem-estoque" && !faltas(sacola, nova, familias).length) {
+        nova = Object.fromEntries(Object.entries(nova).filter(([id]) => !r.ids.includes(id)));
+      }
+      const mudou = faltas(sacola, nova, familias);
+      setSacola(nova);
       setRecado(
         r.tipo === "preco-mudou"
           ? { titulo: "Um preço acabou de mudar", texto: "Atualizamos sua sacola. Confira o total e confirme de novo." }
-          : { titulo: "Acabou agora mesmo", texto: `${nomes.join(", ") || "Um dos itens"} saiu da sua sacola. Confira e confirme de novo.` }
+          : { titulo: "O estoque mudou agora", texto: `${mudou.join(" ") || "Um dos itens acabou."} Confira e confirme de novo.` }
       );
       setTela("sacola");
     } finally {

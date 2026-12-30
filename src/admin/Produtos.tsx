@@ -156,7 +156,7 @@ function Editor({ item, aoFechar, aoSalvar }: { item: Item; aoFechar: () => void
           <label>Varejo (R$)<input name="varejo" inputMode="decimal" required defaultValue={dinheiro(item.price_cpf_varejo)} /></label>
           <label>Atacado (R$)<input name="atacado" inputMode="decimal" required defaultValue={dinheiro(item.price_cpf_atacado)} /></label>
         </div>
-        <p className="nota">O CIGAM atualiza preço e estoque a cada 5 minutos. O que você digitar no preço só vale para produto que não está na tabela de lá.</p>
+        <p className="nota">O CIGAM atualiza preço e estoque a cada 5 minutos, e a venda do caixa sai do estoque em segundos. O número já desconta o que está reservado. O que você digitar no preço só vale para produto que não está na tabela de lá.</p>
         <div className="colunas">
           <label>Código no CIGAM<input name="codigo" defaultValue={item.cigam_code ?? ""} /></label>
           <label>Unidade no CIGAM<input name="unidade" placeholder="KG, PCT ou UN" defaultValue={item.cigam_unit ?? ""} /></label>

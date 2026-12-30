@@ -4,7 +4,8 @@
  */
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { maximoVendavel } from "../../src/dominio/familias";
 import { ehAtacado as chegou, ehPacoteDe50, gramasAtacado, pacotesParaAtacado, precoUnitario } from "../../src/dominio/preco";
 import { brindes, ehPote } from "../../src/dominio/promocao";
 
@@ -58,6 +59,7 @@ beforeAll(async () => {
       [p.id, p.old_id, p.name, p.category_id, p.is_package, p.weight, p.price_cpf_varejo, p.price_cpf_atacado, p.estoque_cigam, p.in_stock]
     );
   }
+  await db.exec("update public.products set estoque_cigam = 99999, in_stock = true where estoque_cigam > 0");
   const migracao = readFileSync("supabase/migrations/2026-12-23-totem-seguro.sql", "utf8");
   await db.exec(migracao);
   await db.exec(migracao.replace(/^/, "")).catch((e) => { throw new Error(`a migração precisa poder rodar duas vezes: ${e.message}`); });
@@ -216,6 +218,62 @@ describe("criar_pedido_totem", () => {
     await expect(pedir([], 0)).rejects.toThrow("PEDIDO_INVALIDO");
     await expect(pedir([[p.id, 1]], total([[p, 1]]), uuid(), "   ")).rejects.toThrow("NOME_VAZIO");
     expect((await db.query("select id from public.orders")).rows).toHaveLength(0);
+  });
+
+  describe("estoque", () => {
+    const p = vendaveis.find((x) => !ehPote(x) && x.weight > 1)!;
+    const q = (n: number) => pedir([[p.id, n]], total([[p, n]]));
+    const estoque = (valor: number, unidade: string) => db.query("update public.products set estoque_cigam = $2, cigam_unit = $3 where id = $1", [p.id, valor, unidade]);
+    const livre = async () => Number((await anon(() => db.query<any>("select livre from public.estoque_livre() where product_id = $1", [p.id]))).rows[0].livre);
+    const naTela = async () => maximoVendavel({ ...p, estoque_cigam: await livre(), cigam_unit: (await db.query<any>("select cigam_unit from public.products where id = $1", [p.id])).rows[0].cigam_unit });
+    afterAll(async () => { await limpar(); await estoque(99999, "PCT"); });
+
+    it.each(["PCT", "KG"])("não vende mais do que tem, e o pedido aberto segura (%s)", async (un) => {
+      await limpar();
+      await estoque(3 * (un === "KG" ? p.weight : 1), un);
+      expect(await naTela()).toBe(3);
+      await expect(q(4)).rejects.toThrow("SEM_ESTOQUE");
+      await q(2);
+      expect(await naTela()).toBe(1);
+      await expect(q(2)).rejects.toThrow("SEM_ESTOQUE");
+      await q(1);
+      expect(await naTela()).toBe(0);
+      await expect(q(1)).rejects.toThrow("SEM_ESTOQUE");
+    });
+
+    it("diz qual item faltou", async () => {
+      await limpar();
+      await estoque(1, "PCT");
+      const outro = vendaveis.find((x) => x.id !== p.id && !ehPote(x))!;
+      const erro: any = await pedir([[outro.id, 1], [p.id, 2]], 1).catch((e) => e);
+      expect(erro.message).toContain("SEM_ESTOQUE");
+      expect(JSON.parse(erro.detail)).toEqual([p.id]);
+    });
+
+    it("libera ao cancelar, ao vencer os 30 minutos e depois de pago", async () => {
+      await estoque(5, "PCT");
+      for (const [sql, sobra] of [
+        ["update public.orders set status = 'cancelado'", 5],
+        ["update public.orders set created_at = now() - interval '29 minutes'", 3],
+        ["update public.orders set created_at = now() - interval '31 minutes'", 5],
+        ["update public.orders set paid_at = now()", 3],
+        ["update public.orders set paid_at = now() - interval '2 minutes'", 5],
+      ] as Array<[string, number]>) {
+        await limpar();
+        await q(2);
+        expect(await naTela()).toBe(3);
+        await db.exec(sql);
+        expect(await naTela()).toBe(sobra);
+      }
+    });
+
+    it("reenviar o mesmo pedido funciona mesmo sem sobrar estoque", async () => {
+      await limpar();
+      await estoque(2, "PCT");
+      const id = uuid();
+      const a = await pedir([[p.id, 2]], total([[p, 2]]), id);
+      expect(await pedir([[p.id, 2]], total([[p, 2]]), id)).toEqual(a);
+    });
   });
 
   it("segura enxurrada de pedidos", async () => {

@@ -12,7 +12,7 @@ import { createClient } from "@supabase/supabase-js";
 import { pushPendingOrders } from "./push-to-pdv";
 import { reconcilePaidOrders } from "./pull-from-pdv";
 import { CigamClient } from "../cigam/client";
-import { sincronizarEstoque } from "../estoque/sync-estoque";
+import { EstoqueDoTotem } from "../estoque/sync-estoque";
 import { sincronizarPrecos } from "../estoque/sync-precos";
 import { rodarVigia } from "./vigia";
 
@@ -54,23 +54,35 @@ async function ciclo() {
 // de ~177 materiais, um por vez, leva perto de um minuto: a trava impede que
 // um ciclo lento encavale no próximo.
 const cigam = new CigamClient();
+const estoque = new EstoqueDoTotem(totemSupabase, pdvSupabase, cigam);
 let estoqueRodando = false;
 async function cicloEstoque() {
   if (estoqueRodando) return;
   estoqueRodando = true;
   const inicio = Date.now();
   try {
-    const r = await sincronizarEstoque(totemSupabase, cigam);
+    const r = await estoque.ler();
     console.log(
-      `[estoque] lidos=${r.lidos} falhas=${r.falhas} atualizados=${r.atualizados} sem_estoque=${r.semEstoque} em ${Math.round((Date.now() - inicio) / 1000)}s`
+      `[estoque] lidos=${r.lidos} falhas=${r.falhas} sem_estoque=${r.semEstoque} em ${Math.round((Date.now() - inicio) / 1000)}s`
     );
+    await estoque.publicar();
+    ultimoEstoqueOk = new Date();
     const p = await sincronizarPrecos(totemSupabase, cigam);
     if (p.atualizados) console.log(`[preco] ${p.atualizados} produto(s) com preço atualizado do CIGAM`);
-    ultimoEstoqueOk = new Date();
   } catch (err) {
     console.error("[estoque] falha no ciclo:", err instanceof Error ? err.message : err);
   } finally {
     estoqueRodando = false;
+  }
+}
+
+// Venda do caixa sai do totem em segundos, sem esperar a próxima leitura do CIGAM.
+const VENDAS_INTERVAL_MS = 15_000;
+async function cicloVendas() {
+  try {
+    await estoque.publicar();
+  } catch (err) {
+    console.error("[estoque] falha ao descontar as vendas do caixa:", err instanceof Error ? err.message : err);
   }
 }
 
@@ -89,5 +101,6 @@ ciclo();
 setInterval(ciclo, INTERVAL_MS);
 cicloEstoque();
 setInterval(cicloEstoque, ESTOQUE_INTERVAL_MS);
+setInterval(cicloVendas, VENDAS_INTERVAL_MS);
 setTimeout(cicloVigia, 2 * 60_000);
 setInterval(cicloVigia, VIGIA_INTERVAL_MS);

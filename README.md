@@ -8,7 +8,9 @@ totem (src/totem) → criar_pedido_totem (Supabase do totem) → totem-pdv-sync 
 ```
 
 O totem não fala com o CIGAM e não recebe pagamento. O `totem-pdv-sync` leva o pedido ao PDV a cada 5 s,
-traz de volta o que foi pago a cada minuto e atualiza preço e estoque do CIGAM a cada 5 min.
+traz de volta o que foi pago a cada minuto e atualiza preço e estoque do CIGAM a cada 5 min. O estoque é o que dá para vender
+(físico menos reservado menos vendas do caixa, sem passar do saldo da empresa que emite a nota), e pedido do totem
+sem pagar segura os itens por 30 minutos (função `estoque_livre`).
 
 ## Pastas
 

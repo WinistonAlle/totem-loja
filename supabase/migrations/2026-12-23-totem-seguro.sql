@@ -148,7 +148,32 @@ create policy "fotos do totem: admin" on storage.objects for all to authenticate
   using (bucket_id in ('product-images', 'notices') and (select public.eh_admin()))
   with check (bucket_id in ('product-images', 'notices') and (select public.eh_admin()));
 
--- 5. Criar pedido -----------------------------------------------------------
+-- 5. O que ainda dá para vender ----------------------------------------------
+-- estoque_cigam já chega descontado do que está reservado no CIGAM e do que o
+-- caixa vendeu (automation/estoque/sync-estoque.ts). Aqui sai também o que está
+-- em pedido do totem: sem pagar, segura por 30 minutos; pago, mais um minuto,
+-- até a venda do caixa entrar na conta. Mesma unidade do CIGAM (kg ou pacote).
+create or replace function public.estoque_livre()
+returns table (product_id uuid, livre numeric)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.id, coalesce(p.estoque_cigam, 0) - coalesce(sum(i.quantity), 0) * u.por_pacote
+    from public.products p
+    left join public.weight w on w.product_id = p.id
+    cross join lateral (select coalesce(w.weight, p.weight, 0) as peso) c
+    cross join lateral (select case when upper(btrim(p.cigam_unit)) = 'KG' and c.peso > 0 then c.peso else 1 end as por_pacote) u
+    left join (public.order_items i join public.orders o on o.id = i.order_id
+                and coalesce(o.status, '') <> 'cancelado'
+                and ((o.paid_at is null and o.created_at > now() - interval '30 minutes') or o.paid_at > now() - interval '1 minute')
+              ) on i.product_id = p.id
+   where p.active and p.in_stock
+   group by p.id, p.estoque_cigam, u.por_pacote;
+$$;
+
+-- 6. Criar pedido -----------------------------------------------------------
 -- SECURITY DEFINER de propósito: o público não tem acesso a orders, e esta é a
 -- única porta. O preço sai sempre do banco, com a MESMA regra do totem
 -- (src/dominio/preco.ts). p_total_cents é o que o cliente viu na tela.
@@ -202,9 +227,12 @@ begin
   end if;
 
   select jsonb_agg(i.product_id) into v_faltando
-    from jsonb_to_recordset(p_itens) as i(product_id uuid)
+    from jsonb_to_recordset(p_itens) as i(product_id uuid, quantity integer)
     left join public.products p on p.id = i.product_id
-   where p.id is null or not p.active or not p.in_stock or coalesce(p.estoque_cigam, 0) <= 0;
+    left join public.weight w on w.product_id = p.id
+    left join public.estoque_livre() e on e.product_id = i.product_id
+   where e.livre is null or e.livre + 0.000001 < i.quantity * case
+     when upper(btrim(p.cigam_unit)) = 'KG' and coalesce(w.weight, p.weight, 0) > 0 then coalesce(w.weight, p.weight) else 1 end;
   if v_faltando is not null then
     raise exception 'SEM_ESTOQUE' using detail = v_faltando::text;
   end if;
@@ -281,10 +309,11 @@ begin
 end;
 $$;
 
--- 6. Funções: nada é público além do necessário ------------------------------
+-- 7. Funções: nada é público além do necessário ------------------------------
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on all functions in schema public to service_role;
 grant execute on function public.eh_admin() to anon, authenticated;
+grant execute on function public.estoque_livre() to anon, authenticated;
 grant execute on function public.criar_pedido_totem(uuid, text, integer, jsonb) to anon, authenticated;
 alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
 

@@ -96,6 +96,24 @@ const TIMEOUT_PADRAO_MS = 30_000;
 /** Efetivar conversa com a SEFAZ — rotineiramente passa de 30s. */
 const TIMEOUT_EFETIVAR_MS = 60_000;
 
+export type SaldosDoMaterial = { fisico: number | null; reservado: number; naNota: number | null };
+
+export function interpretarSaldos(
+  payload: any, codigoMaterial: string, empresaEstoque: string, empresaNota: string, hoje = hojeLocal()
+): SaldosDoMaterial {
+  const igual = (a: unknown, b: string) => String(a ?? "").trim() === b.trim();
+  const somar = (linhas: any[], campo: string) => Number(linhas.reduce((s, l) => s + Number(l[campo] ?? 0), 0).toFixed(3));
+  const fisico = (empresa: string) => {
+    const linhas = (payload?.EstoqueGeral ?? []).filter((l: any) => igual(l?.Campo6, codigoMaterial) && igual(l?.Campo4, empresa));
+    return linhas.length ? somar(linhas, "Campo133") : null;
+  };
+  const demandas = (payload?.DemandasGerais ?? []).filter((d: any) =>
+    igual(d?.CodigoMaterial, codigoMaterial) && igual(d?.CodigoUnidadeNegocio, empresaEstoque)
+    // Pedido programado para depois de hoje ainda não segura estoque.
+    && !(d.DataProgramada && String(d.DataProgramada).slice(0, 10) > hoje));
+  return { fisico: fisico(empresaEstoque), reservado: somar(demandas, "QuantidadeSaldo"), naNota: fisico(empresaNota) };
+}
+
 export class CigamClient {
   private cookieHeader: string | null = null;
   private token: string | null = null;
@@ -308,20 +326,19 @@ export class CigamClient {
   }
 
   /**
-   * Físico de um material numa empresa, a mesma leitura do PDV
-   * (buscarSaldosEReservasPorEmpresa em pdv-gm): Disponibilidade/Buscar, soma de
-   * EstoqueGeral.Campo133 das linhas da empresa. Essa rota responde FORA do
-   * envelope {success,data}. Devolve `null` quando o CIGAM não trouxe linha da
-   * empresa (falha intermitente conhecida sob carga): não é zero, e quem chama
-   * deve manter o valor que já tinha.
+   * Saldos de um material, da mesma resposta: o físico e o reservado (carteira
+   * com data até hoje) da empresa de estoque, e o físico da empresa que emite a
+   * nota. Essa rota responde FORA do envelope {success,data}. `null` quer dizer
+   * que o CIGAM não trouxe linha da empresa (falha intermitente conhecida sob
+   * carga): não é zero.
    */
-  async lerEstoqueFisico(codigoMaterial: string, empresa: string): Promise<number | null> {
+  async lerSaldos(codigoMaterial: string, empresaEstoque: string, empresaNota: string): Promise<SaldosDoMaterial> {
     const payload: any = await this.withAuthRetry(() =>
       this.apiFetch("POST", "/suprimentos/es/Disponibilidade/Buscar", {
         body: {
           Origem: "PDV",
           CodigoMaterial: codigoMaterial,
-          CodigoUnidadeNegocio: empresa,
+          CodigoUnidadeNegocio: empresaEstoque,
           CodigoCentroArmazenagem: this.cfg.centroArmazenagem,
           CodigoUsuario: this.cfg.user(),
         },
@@ -330,14 +347,7 @@ export class CigamClient {
     if (payload?.success === false) {
       throw new CigamError((payload.messages ?? []).join("; ") || "Disponibilidade/Buscar recusou a consulta.");
     }
-
-    let total: number | null = null;
-    for (const linha of payload?.EstoqueGeral ?? []) {
-      if (String(linha?.Campo6 ?? "").trim() !== codigoMaterial.trim()) continue;
-      if (String(linha?.Campo4 ?? "").trim() !== empresa.trim()) continue;
-      total = Number(((total ?? 0) + Number(linha.Campo133 ?? 0)).toFixed(3));
-    }
-    return total;
+    return interpretarSaldos(payload, codigoMaterial, empresaEstoque, empresaNota);
   }
 
   private async criarCabecalho(pedido: CigamPedido): Promise<string> {

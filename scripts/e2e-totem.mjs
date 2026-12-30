@@ -30,6 +30,7 @@ async function abrir(tela, rpc, extra = {}) {
     if (caminho === "totem_config") return json([{ tema: "padrao", leve_outro: true, ...extra.config }]);
     if (caminho === "notices") return process.env.AVISOS ? rota.continue() : json([]);
     if (caminho === "app_events") { estado.eventos.push(req.postDataJSON()); return json(null, 201); }
+    if (caminho === "rpc/estoque_livre") return !estado.produtos ? rota.abort() : json(estado.produtos.map((p) => ({ product_id: p.id, livre: estado.livre?.[p.id] ?? p.estoque_cigam })));
     if (caminho === "rpc/criar_pedido_totem") { estado.pedidos.push(req.postDataJSON()); return rpc(json, estado, rota); }
     return json({ message: `rota inesperada: ${caminho}` }, 500);
   });
@@ -311,12 +312,32 @@ testes.push(
       return e.pedidos.length === 1 ? json({ code: "P0001", message: "SEM_ESTOQUE", details: JSON.stringify([id]) }, 400) : ok(json, e);
     });
     await ateConfirmar(pg);
-    await pg.getByText("Coxinha (festa) saiu da sua sacola").waitFor();
+    await pg.getByText("Coxinha (festa) acabou e saiu da sua sacola").waitFor();
     await botao(pg, "Entendi").click();
     exigir(await pg.locator(".linha").count() === 1, "a sacola não foi ajustada");
     await botao(pg, "Continuar").click();
     await botao(pg, "Confirmar pedido").click();
     await pg.getByText("042").waitFor();
+    await fechar();
+  }],
+  ["outro cliente levou parte: avisa ao abrir a sacola e baixa a quantidade", async () => {
+    const { pg, estado, fechar } = await abrir(TELAS["totem em pé"], ok);
+    await montarSacola(pg);
+    await botao(pg, /Ver sacola/).click();
+    for (let i = 0; i < 4; i++) await botao(pg, "Aumentar").last().click();
+    await botao(pg, "Voltar ao cardápio").click();
+    const coxinha = estado.produtos.filter((p) => /coxinha/i.test(p.name));
+    estado.livre = Object.fromEntries(coxinha.map((p) => [p.id, 2 * (p.cigam_unit === "KG" ? p.weight : 1)]));
+    await botao(pg, /Ver sacola/).click();
+    await pg.getByText("Coxinha (festa): só temos 2 pacotes.").waitFor();
+    if (pasta) await pg.screenshot({ path: `${pasta}/estoque-mudou.png` });
+    await botao(pg, "Entendi").click();
+    exigir(await botao(pg, "Aumentar").last().isDisabled(), "deixou passar do que tem");
+    await botao(pg, "Continuar").click();
+    await pg.keyboard.type("jo");
+    await botao(pg, "Confirmar pedido").click();
+    await pg.getByText("042").waitFor();
+    exigir(estado.pedidos[0].p_itens[1].quantity === 2, "mandou mais do que tem");
     await fechar();
   }],
   ["preço muda na hora: mostra o novo total", async () => {
